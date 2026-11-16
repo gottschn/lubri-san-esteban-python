@@ -66,7 +66,7 @@ jobs:
           python manage.py migrate
           python manage.py cargar_demo
           python manage.py verificar_stock
-      - name: Verificar que la base rechaza los borrados del usuario de la app
+      - name: Verificar que la base rechaza los borrados y los cambios a la auditoría
         env:
           PGPASSWORD: clave_app_ci
         run: |
@@ -74,3 +74,7 @@ jobs:
             echo "ERROR: lubri_app pudo borrar"; exit 1
           fi
           echo "OK: PostgreSQL rechazó el DELETE"
+          if psql -h localhost -U lubri_app -d lubricentro -c "UPDATE taller_auditoria SET detalle = 'x';"; then
+            echo "ERROR: lubri_app pudo modificar la auditoría"; exit 1
+          fi
+          echo "OK: PostgreSQL rechazó modificar la auditoría"
