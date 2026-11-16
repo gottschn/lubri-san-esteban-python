@@ -140,7 +140,7 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
   `test_pago_mayor_a_la_deuda_queda_a_cuenta`.
 - Estructura: **preparar** (crear datos) → **actuar** (un POST) → **verificar** (asserts).
 - Probá también lo que **no** debe pasar: el Empleado recibe 403, el stock no baja de 0.
-- Correr con los dos motores antes de subir: `python manage.py test` con y sin `DB_NAME`.
+- Antes de subir: `python manage.py test` (corre sobre PostgreSQL, igual que en producción).
 
 ## 9. Git y GitHub
 
@@ -163,8 +163,8 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
 ## Checklist antes de cada push
 
 - [ ] `python manage.py makemigrations --check` sin cambios pendientes
-- [ ] `python manage.py test` en verde (SQLite y PostgreSQL)
+- [ ] `python manage.py test` en verde
 - [ ] `python manage.py verificar_stock` sin diferencias
-- [ ] `git status` no muestra `.env`, `db.sqlite3` ni `*_LOCAL.sql`
+- [ ] `git status` no muestra `.env` ni `*_LOCAL.sql`
 - [ ] Si cambió una regla: actualizado `BASES_DEL_SISTEMA.md`
 - [ ] Probado a mano como **Empleado** además de Dueño

@@ -18,7 +18,7 @@ límite de crédito, auditoría, login y roles.
 ## Comandos
 
 ```bash
-python manage.py test             # 100 tests; tienen que pasar antes de subir
+python manage.py test             # 102 tests; tienen que pasar antes de subir
 python manage.py makemigrations   # después de cambiar models.py
 python manage.py migrate          # también aplica roles y permisos de PostgreSQL
 python manage.py cargar_demo      # usuarios de prueba y datos del Excel

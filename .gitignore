@@ -7,7 +7,6 @@ __pycache__/
 *.py[cod]
 
 # Base de datos local (se reconstruye con migrate + cargar_demo) y secretos
-db.sqlite3
 .env
 postgres/*_LOCAL.sql
 

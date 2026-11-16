@@ -561,6 +561,21 @@ class ConfiguracionTests(TestCase):
         self.assertIn("DJANGO_SECRET_KEY", r.stderr)
 
 
+class SoloPostgresTests(TestCase):
+    def test_sin_datos_de_la_base_no_arranca_y_dice_que_falta(self):
+        """El sistema usa solo PostgreSQL: sin conexión configurada no cae en otra base, avisa."""
+        import os, subprocess, sys
+        entorno = {**os.environ, "DB_NAME": "", "DB_PASSWORD": ""}
+        r = subprocess.run([sys.executable, "manage.py", "check"], env=entorno, capture_output=True, text=True,
+                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Faltan DB_NAME, DB_PASSWORD", r.stderr)
+
+    def test_la_base_es_postgresql(self):
+        from django.db import connection
+        self.assertEqual(connection.vendor, "postgresql")
+
+
 class BajasLogicasTests(BaseTest):
     """Nada del negocio se borra: clientes, proveedores y productos se dan de baja."""
 

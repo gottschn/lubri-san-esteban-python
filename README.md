@@ -44,13 +44,14 @@ Abrir http://127.0.0.1:8000
 El administrador **no** se puede crear ni modificar desde la app ni desde /admin/: solo desde la base.
 Los demás usuarios los crea el administrador en **Usuarios** (con rol, cambio de contraseña y desactivación).
 
-Para empezar de cero: borrar `db.sqlite3` y volver a correr `migrate` y `cargar_demo`.
+Para empezar de cero: en DBeaver, borrar y volver a crear la base con `postgres/crear_base.sql`,
+y correr de nuevo `migrate`, `cargar_demo` y `createsuperuser`.
 
 ## Configuración (variables de entorno)
 
 La clave secreta, el modo debug y la base de datos se leen de variables de entorno.
-Copiá `.env.example` como `.env` y completalo. Sin `.env` funciona igual en modo desarrollo con SQLite.
-Si se define `DB_NAME`, usa PostgreSQL.
+Copiá `.env.example` como `.env` y completalo. **El sistema usa solo PostgreSQL**: sin los datos de
+la base en el `.env`, no arranca y avisa qué falta.
 
 ## PostgreSQL (con DBeaver)
 
@@ -71,9 +72,9 @@ Si se define `DB_NAME`, usa PostgreSQL.
 
 ## Subir a GitHub
 
-El `.gitignore` ya excluye `venv/`, `db.sqlite3`, `.env` y `__pycache__/`.
+El `.gitignore` ya excluye `venv/`, `.env`, `postgres/*_LOCAL.sql` y `__pycache__/`.
 Al subir, GitHub Actions (`.github/workflows/tests.yml`) corre los tests y `verificar_stock`
-en cada push, una vez con SQLite y otra con un PostgreSQL temporal creado con el mismo
+en cada push, con un PostgreSQL temporal creado con el mismo
 `crear_base.sql`, y comprueba que la base rechace los DELETE. Tu base real queda en tu PC.
 
 ## Reglas del sistema
@@ -88,7 +89,7 @@ para asistentes de IA.
 python manage.py test
 ```
 
-100 pruebas en `taller/tests.py` (pasan en SQLite y en PostgreSQL), incluida una que verifica que la carga del Excel da
+102 pruebas en `taller/tests.py` (sobre PostgreSQL), incluida una que verifica que la carga del Excel da
 los mismos totales: 824 bidones en stock, $ 1.322.500 entregado, $ 172.000 de deuda,
 $ 936.084 comprado y $ 214.416 en caja.
 

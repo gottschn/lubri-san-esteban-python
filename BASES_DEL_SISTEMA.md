@@ -121,10 +121,11 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 - La clave secreta, el modo debug y las contraseñas de la base van en `.env`, **nunca en el código**
   ni en GitHub. `.env.example` muestra las variables sin valores reales.
-- Con `DB_NAME` definido se usa PostgreSQL; sin él, SQLite (desarrollo).
+- La única base es **PostgreSQL** (desarrollo, tests y producción). Sin los datos de conexión en
+  el `.env` la app no arranca y dice qué falta.
 - `migrate`, `makemigrations` y `test` usan `lubri_admin`; todo lo demás, `lubri_app`.
 - 🧪 Con `DJANGO_DEBUG=0` la app no arranca si la clave secreta es la de desarrollo.
-- No se suben: `.env`, `db.sqlite3`, `venv/`, `__pycache__/`, `postgres/*_LOCAL.sql`.
+- No se suben: `.env`, `venv/`, `__pycache__/`, `postgres/*_LOCAL.sql`.
 
 ---
 
@@ -152,5 +153,5 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 ## 10. Tests
 
 - Cada regla nueva o bug corregido lleva su test en `taller/tests.py`.
-- Antes de subir: `python manage.py test` (100 tests). GitHub Actions los corre con SQLite y con
-  PostgreSQL, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.
+- Antes de subir: `python manage.py test` (102 tests). GitHub Actions los corre en un
+  PostgreSQL temporal, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.

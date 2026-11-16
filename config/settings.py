@@ -12,6 +12,8 @@ import os
 import sys
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -76,10 +78,10 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Base de datos: si está definida DB_NAME se usa PostgreSQL; si no, SQLite (un archivo,
-# no hay que instalar nada). Así el proyecto corre igual en una PC sin PostgreSQL.
+# Base de datos: SOLO PostgreSQL (desarrollo, tests y producción usan el mismo motor, así lo que
+# anda en la PC anda igual en el servidor). Los datos de conexión vienen del .env.
 #
-# En PostgreSQL hay DOS usuarios:
+# Hay DOS usuarios:
 #   DB_USER        -> el que usa la app día a día. NO tiene permiso DELETE: la base misma
 #                     rechaza cualquier borrado (todas las bajas son lógicas).
 #   DB_ADMIN_USER  -> dueño de la base. Solo se usa para los comandos que cambian la
@@ -88,25 +90,23 @@ COMANDOS_DE_ADMINISTRADOR = {"migrate", "makemigrations", "test", "showmigration
 COMANDO = sys.argv[1] if len(sys.argv) > 1 else ""
 DB_USUARIO_APP = os.environ.get("DB_USER", "")
 
-if os.environ.get("DB_NAME"):
-    usar_admin = COMANDO in COMANDOS_DE_ADMINISTRADOR and os.environ.get("DB_ADMIN_USER")
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",   # requiere psycopg (está en requirements.txt)
-            "NAME": os.environ["DB_NAME"],
-            "USER": os.environ["DB_ADMIN_USER"] if usar_admin else DB_USUARIO_APP,
-            "PASSWORD": os.environ.get("DB_ADMIN_PASSWORD" if usar_admin else "DB_PASSWORD", ""),
-            "HOST": os.environ.get("DB_HOST", "localhost"),
-            "PORT": os.environ.get("DB_PORT", "5432"),
-        }
+faltan = [v for v in ("DB_NAME", "DB_USER", "DB_PASSWORD") if not os.environ.get(v)]
+if faltan:
+    raise ImproperlyConfigured(
+        f"Faltan {', '.join(faltan)} en el .env. El sistema usa PostgreSQL: copiá .env.example "
+        f"como .env y completá los datos (la base se crea con postgres/crear_base.sql).")
+
+usar_admin = COMANDO in COMANDOS_DE_ADMINISTRADOR and os.environ.get("DB_ADMIN_USER")
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",   # requiere psycopg (está en requirements.txt)
+        "NAME": os.environ["DB_NAME"],
+        "USER": os.environ["DB_ADMIN_USER"] if usar_admin else DB_USUARIO_APP,
+        "PASSWORD": os.environ.get("DB_ADMIN_PASSWORD" if usar_admin else "DB_PASSWORD", ""),
+        "HOST": os.environ.get("DB_HOST", "localhost"),
+        "PORT": os.environ.get("DB_PORT", "5432"),
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-        }
-    }
+}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

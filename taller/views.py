@@ -58,7 +58,7 @@ def vigentes():
 
 
 def plata(valor):
-    """Importe con 2 decimales (las sumas de SQLite pueden volver como entero)."""
+    """Importe con 2 decimales (una suma vacía vuelve como None)."""
     return Decimal(valor or 0).quantize(DOS)
 
 
