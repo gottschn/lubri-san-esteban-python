@@ -24,6 +24,7 @@ from django.contrib.messages.views import SuccessMessageMixin
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Min, Q, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -38,14 +39,21 @@ from django.contrib.auth.models import User
 from django.db.models import OuterRef, Subquery
 from django.db.models.functions import Coalesce
 
+from django import forms as dj_forms
+from django.db.models import DateTimeField
+from django.utils.dateparse import parse_date
+
 from . import cuenta_corriente as cc
+from . import whatsapp
+from .excel import Pesos, respuesta_excel
+from .resumen import armar_resumen
 from .auditoria import ACCIONES, auditar
 from .forms import (AnulacionForm, BajaForm, ClienteForm, CompraForm, PagoForm, ProductoForm, ProveedorForm,
                     UsuarioClaveForm, UsuarioCrearForm, UsuarioEditarForm, VentaForm, VentaItemFormSet)
-from .models import (Auditoria, Cliente, Compra, MovimientoStock, Pago, Producto, Proveedor, StockInsuficiente,
-                     Venta, VentaItem)
+from .models import (Auditoria, Cliente, Compra, MovimientoStock, Pago, PrecioCliente, Producto, Proveedor,
+                     StockInsuficiente, Venta, VentaItem)
 
-DOS = Decimal("0.01")
+from .formato import DOS, pesos, plata  # noqa: E402,F401  (cargar_demo usa pesos desde acá)
 # cantidad * precio, calculado por la base de datos (para sumar importes con Sum()).
 SUBTOTAL = ExpressionWrapper(F("cantidad") * F("precio_unitario"),
                              output_field=DecimalField(max_digits=14, decimal_places=2))
@@ -55,16 +63,6 @@ def vigentes():
     """Renglones de ventas NO anuladas. Todas las sumas (deuda, vendido, reportes) parten de acá:
     una venta anulada sigue en la base para el historial, pero ya no cuenta."""
     return VentaItem.objects.filter(venta__anulada_el__isnull=True)
-
-
-def plata(valor):
-    """Importe con 2 decimales (una suma vacía vuelve como None)."""
-    return Decimal(valor or 0).quantize(DOS)
-
-
-def pesos(valor):
-    """Importe formateado para mensajes: 1322500 -> '$ 1.322.500,00'."""
-    return "$ " + number_format(plata(valor), 2, force_grouping=True)
 
 
 def volver_seguro(request, defecto):
@@ -99,9 +97,19 @@ class ConPermiso(AccesoMixin):
 
 
 class ListadoBase(ConPermiso, ListView):
-    """Listado con buscador. Cada hijo define en qué campos buscar."""
+    """Listado genérico. Cada hijo define solo lo que necesita:
+      campos_busqueda -> buscador (?q=)
+      campo_fecha     -> filtro por rango de fechas (?desde=2026-01-01&hasta=2026-01-31)
+      columnas_excel  -> botón "Excel" (?formato=xlsx): exporta TODO lo filtrado, no solo la página.
+                         Lista de (título, función(registro) -> valor). Solo con permiso ver_reportes.
+    El paginado, la baja lógica y los permisos ya vienen resueltos."""
     paginate_by = 15
     campos_busqueda = []
+    campo_fecha = None
+    columnas_excel = []
+
+    def rango_fechas(self):
+        return parse_date(self.request.GET.get("desde") or ""), parse_date(self.request.GET.get("hasta") or "")
 
     def tiene_baja_logica(self):
         return any(f.name == "activo" for f in self.model._meta.get_fields())
@@ -120,7 +128,30 @@ class ListadoBase(ConPermiso, ListView):
             for campo in self.campos_busqueda:
                 filtro |= Q(**{f"{campo}__icontains": q})
             qs = qs.filter(filtro).distinct()
+        if self.campo_fecha:
+            # Si el campo tiene hora (DateTimeField) se compara solo la fecha.
+            es_fecha_hora = isinstance(self.model._meta.get_field(self.campo_fecha), DateTimeField)
+            campo = f"{self.campo_fecha}__date" if es_fecha_hora else self.campo_fecha
+            desde, hasta = self.rango_fechas()
+            if desde:
+                qs = qs.filter(**{f"{campo}__gte": desde})
+            if hasta:
+                qs = qs.filter(**{f"{campo}__lte": hasta})
         return qs
+
+    def para_exportar(self, registros):
+        """Cada hijo puede completar los registros antes de exportarlos (ej.: estado de pago)."""
+        return registros
+
+    def get(self, request, *args, **kwargs):
+        if request.GET.get("formato") == "xlsx" and self.columnas_excel:
+            if not request.user.has_perm("taller.ver_reportes"):
+                raise PermissionDenied
+            registros = self.para_exportar(list(self.get_queryset()))
+            nombre = str(self.model._meta.verbose_name_plural)
+            auditar(request, "EXPORTAR", f"Excel de {nombre}: {len(registros)} filas")
+            return respuesta_excel(nombre.replace(" ", "-"), nombre.capitalize(), self.columnas_excel, registros)
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -133,6 +164,9 @@ class ListadoBase(ConPermiso, ListView):
         ctx["puede_borrar"] = user.has_perm(f"taller.delete_{nombre}")
         ctx["con_bajas"] = self.tiene_baja_logica()
         ctx["ver_bajas"] = self.ver_bajas()
+        ctx["con_fechas"] = bool(self.campo_fecha)
+        ctx["desde"], ctx["hasta"] = (self.request.GET.get("desde", ""), self.request.GET.get("hasta", ""))
+        ctx["puede_exportar"] = bool(self.columnas_excel) and user.has_perm("taller.ver_reportes")
         return ctx
 
 
@@ -235,23 +269,6 @@ class ReactivarBase(ConPermiso, View):
 
 # ---------- Panel ----------
 
-def deudores():
-    """Clientes que deben, de mayor a menor: cuánto, desde cuándo, cuántas entregas sin cubrir
-    y si pasaron su límite de crédito."""
-    cuentas = {cid: c for cid, c in cc.calcular_cuentas().items() if c.deuda > 0}
-    pendientes = {vid: cid for cid, c in cuentas.items() for vid, e in c.ventas.items() if e.saldo > 0}
-    fechas = dict(Venta.objects.filter(pk__in=pendientes).values_list("pk", "fecha"))
-    clientes = Cliente.objects.in_bulk(cuentas)
-    lista = []
-    for cid, cuenta in cuentas.items():
-        mias = [fechas[vid] for vid, c in pendientes.items() if c == cid]
-        cliente = clientes[cid]
-        lista.append({"cliente": cliente, "deuda": cuenta.deuda, "desde": min(mias) if mias else None,
-                      "entregas": len(mias),
-                      "excedido": bool(cliente.limite_credito) and cuenta.deuda > cliente.limite_credito})
-    return sorted(lista, key=lambda d: -d["deuda"])
-
-
 class InicioView(LoginRequiredMixin, TemplateView):
     template_name = "taller/inicio.html"
 
@@ -259,7 +276,7 @@ class InicioView(LoginRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         hoy = timezone.localdate()
         del_mes = vigentes().filter(venta__fecha__year=hoy.year, venta__fecha__month=hoy.month)
-        lista = deudores()
+        lista = cc.deudores()
         ctx.update(
             # Stock de los productos de los que salen otros (el bidón 5 L).
             stock_bidones=Producto.objects.filter(variantes__isnull=False).distinct()
@@ -268,7 +285,8 @@ class InicioView(LoginRequiredMixin, TemplateView):
             vendido_mes=plata(del_mes.aggregate(t=Sum(SUBTOTAL))["t"]),
             unidades_mes=del_mes.aggregate(t=Sum("cantidad"))["t"] or 0,
             deudores=lista,
-            excedidos=[d for d in lista if d["excedido"]],
+            resumen_whatsapp=(whatsapp.link(armar_resumen()["texto"])
+                              if self.request.user.has_perm("taller.ver_reportes") else ""),
             stock_bajo=[p for p in Producto.objects.filter(stock_de__isnull=True, stock_minimo__gt=0) if p.stock_bajo],
             ultimas_ventas=cc.con_estado(Venta.objects.filter(anulada_el__isnull=True).select_related("cliente")
                                          .prefetch_related("items__producto")[:6]),
@@ -281,6 +299,12 @@ class InicioView(LoginRequiredMixin, TemplateView):
 class ClienteList(ListadoBase):
     model = Cliente
     campos_busqueda = ["nombre", "telefono", "direccion"]
+    columnas_excel = [
+        ("Cliente", lambda c: c.nombre), ("Tipo", lambda c: c.get_tipo_display()), ("Teléfono", lambda c: c.telefono),
+        ("Dirección", lambda c: c.direccion), ("Bidones", lambda c: c.bidones),
+        ("Entregado", lambda c: Pesos(c.entregado)), ("Cobrado", lambda c: Pesos(c.cobrado)),
+        ("Saldo (+ debe / - a favor)", lambda c: Pesos(c.saldo)), ("Límite de crédito", lambda c: Pesos(c.limite_credito)),
+    ]
 
     def get_queryset(self):
         # Totales por cliente calculados por la base de datos (annotate = una columna extra).
@@ -292,9 +316,24 @@ class ClienteList(ListadoBase):
 
 class ClienteDetalle(ConPermiso, DetailView):
     """Cuenta corriente del cliente: todas sus entregas, lo cobrado y lo que debe
-    (lo mismo que tenía cada hoja de cliente en el Excel)."""
+    (lo mismo que tenía cada hoja de cliente en el Excel). Con ?formato=xlsx la baja a Excel."""
     model = Cliente
     template_name = "taller/cliente_detalle.html"
+
+    def get(self, request, *args, **kwargs):
+        if request.GET.get("formato") == "xlsx":
+            if not request.user.has_perm("taller.ver_reportes"):
+                raise PermissionDenied
+            self.object = self.get_object()
+            movimientos = list(reversed(self.get_context_data()["movimientos"]))  # en orden de fecha
+            auditar(request, "EXPORTAR", f"Excel de la cuenta corriente de {self.object}")
+            columnas = [("Fecha", lambda m: m["fecha"]), ("Concepto", lambda m: m["detalle"]),
+                        ("Debe", lambda m: Pesos(m["debe"]) if m["debe"] else None),
+                        ("Haber", lambda m: Pesos(m["haber"]) if m["haber"] else None),
+                        ("Saldo", lambda m: Pesos(m["saldo"]))]
+            return respuesta_excel(f"cuenta-{self.object.nombre}".replace(" ", "-"), "Cuenta corriente",
+                                   columnas, movimientos)
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -327,6 +366,11 @@ class ClienteDetalle(ConPermiso, DetailView):
                                    .annotate(cant=Sum("cantidad")).order_by("-cant"),
             puede_cobrar=self.request.user.has_perm("taller.add_pago"),
             puede_anular_pago=self.request.user.has_perm("taller.delete_pago"),
+            whatsapp_url=whatsapp.link(whatsapp.texto_cuenta(cliente, cuenta, ventas,
+                                                             whatsapp.url_estado(self.request, cliente)),
+                                       cliente.telefono),
+            url_estado=whatsapp.url_estado(self.request, cliente),
+            precios_especiales=[p for p in cliente.precios.select_related("producto") if p.precio],
         )
         return ctx
 
@@ -342,7 +386,48 @@ class CreditoMixin:
         return form
 
 
-class ClienteCreate(CreditoMixin, AltaBase):
+class PreciosMixin:
+    """Agrega al formulario del cliente un precio especial por cada producto que se vende
+    (vacío = precio de lista). Solo para quien puede cambiar precios (el Dueño)."""
+
+    def puede_precios(self):
+        return self.request.user.has_perm("taller.change_producto")
+
+    def productos_con_precio(self):
+        return Producto.objects.activos().filter(precio_venta__isnull=False)
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        if self.puede_precios():
+            actuales = {p.producto_id: p.precio for p in self.object.precios.all()} if self.object else {}
+            for producto in self.productos_con_precio():
+                form.fields[f"precio_{producto.pk}"] = dj_forms.DecimalField(
+                    label=f"Precio especial: {producto}", required=False, min_value=Decimal("0.01"),
+                    max_digits=10, decimal_places=2, initial=actuales.get(producto.pk),
+                    help_text=f"Vacío = precio de lista ({pesos(producto.precio_venta)})",
+                    widget=dj_forms.NumberInput(attrs={"class": "form-control", "step": "0.01", "min": "0.01",
+                                                       "placeholder": f"Lista: {pesos(producto.precio_venta)}"}))
+        return form
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        if self.puede_precios():
+            for producto in self.productos_con_precio():
+                nuevo = form.cleaned_data.get(f"precio_{producto.pk}")
+                precio, creado = PrecioCliente.objects.get_or_create(cliente=self.object, producto=producto,
+                                                                     defaults={"precio": nuevo})
+                anterior = None if creado else precio.precio
+                if not creado and anterior != nuevo:
+                    precio.precio = nuevo
+                    precio.save(update_fields=["precio", "actualizado_el"])
+                if anterior != nuevo:
+                    auditar(self.request, "PRECIO_CLIENTE",
+                            f"{self.object}: {producto.nombre} {pesos(nuevo) if nuevo else 'precio de lista'}"
+                            f" (antes {pesos(anterior) if anterior else 'lista'})")
+        return respuesta
+
+
+class ClienteCreate(PreciosMixin, CreditoMixin, AltaBase):
     model = Cliente
     form_class = ClienteForm
     success_url = reverse_lazy("cliente_list")
@@ -350,7 +435,7 @@ class ClienteCreate(CreditoMixin, AltaBase):
     titulo = "Nuevo cliente"
 
 
-class ClienteUpdate(CreditoMixin, ModificacionBase):
+class ClienteUpdate(PreciosMixin, CreditoMixin, ModificacionBase):
     model = Cliente
     form_class = ClienteForm
     success_url = reverse_lazy("cliente_list")
@@ -380,6 +465,9 @@ class ClienteReactivar(ReactivarBase):
 class ProveedorList(ListadoBase):
     model = Proveedor
     campos_busqueda = ["nombre", "telefono"]
+    columnas_excel = [("Proveedor", lambda p: p.nombre), ("Teléfono", lambda p: p.telefono),
+                      ("Observaciones", lambda p: p.observaciones), ("Compras", lambda p: p.cant_compras),
+                      ("Total comprado", lambda p: Pesos(p.total_comprado or 0))]
 
     def get_queryset(self):
         vigente = Q(compras__anulada_el__isnull=True)  # las compras anuladas no suman
@@ -418,6 +506,10 @@ class ProveedorReactivar(ReactivarBase):
 class ProductoList(ListadoBase):
     model = Producto
     campos_busqueda = ["nombre", "codigo"]
+    columnas_excel = [("Producto", lambda p: p.nombre), ("Código", lambda p: p.codigo), ("Capacidad", lambda p: p.capacidad),
+                      ("Precio de venta", lambda p: Pesos(p.precio_venta) if p.precio_venta else None),
+                      ("Stock", lambda p: p.stock_disponible), ("Stock mínimo", lambda p: p.stock_minimo),
+                      ("Toma el stock de", lambda p: p.stock_de.nombre if p.stock_de else "")]
 
     def get_queryset(self):
         return super().get_queryset().select_related("stock_de")
@@ -519,6 +611,11 @@ class ProductoReactivar(ReactivarBase):
 class CompraList(ListadoBase):
     model = Compra
     campos_busqueda = ["proveedor__nombre", "producto__nombre"]
+    campo_fecha = "fecha"
+    columnas_excel = [("N°", lambda c: c.pk), ("Fecha", lambda c: c.fecha), ("Proveedor", lambda c: c.proveedor.nombre),
+                      ("Producto", lambda c: c.producto.nombre), ("Cantidad", lambda c: c.cantidad),
+                      ("Precio c/u", lambda c: Pesos(c.precio_unitario)), ("Total", lambda c: Pesos(c.total)),
+                      ("Anulada", lambda c: "Sí" if c.anulada else "")]
 
     def get_queryset(self):
         qs = super().get_queryset().select_related("proveedor", "producto")
@@ -644,6 +741,15 @@ class CompraAnular(ConPermiso, FormView):
 class VentaList(ListadoBase):
     model = Venta
     campos_busqueda = ["cliente__nombre", "items__producto__nombre"]
+    campo_fecha = "fecha"
+    columnas_excel = [("N°", lambda v: v.pk), ("Fecha", lambda v: v.fecha), ("Cliente", lambda v: v.cliente.nombre),
+                      ("Detalle", lambda v: whatsapp.detalle_items(v)), ("Unidades", lambda v: v.unidades),
+                      ("Total", lambda v: Pesos(v.total)), ("Pagado", lambda v: Pesos(v.pagado)),
+                      ("Saldo", lambda v: Pesos(v.saldo)), ("Estado", lambda v: v.estado_texto),
+                      ("Atendió", lambda v: v.vendedor.username if v.vendedor else "")]
+
+    def para_exportar(self, registros):
+        return cc.con_estado(registros)
 
     def get_queryset(self):
         qs = (super().get_queryset().select_related("cliente", "vendedor")
@@ -688,6 +794,13 @@ class VentaCreate(ConPermiso, FormView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["items"] = kwargs.get("items") or VentaItemFormSet()
+        # Para que el formulario muestre el precio que corresponde al elegir el cliente (JavaScript).
+        especiales = {}
+        for p in PrecioCliente.objects.filter(precio__isnull=False, cliente__activo=True):
+            especiales.setdefault(str(p.cliente_id), {})[str(p.producto_id)] = pesos(p.precio)
+        ctx["precios"] = {"lista": {str(p.pk): pesos(p.precio_venta)
+                                    for p in Producto.objects.filter(precio_venta__isnull=False)},
+                          "clientes": especiales}
         return ctx
 
     def control_credito(self, form, items):
@@ -698,7 +811,7 @@ class VentaCreate(ConPermiso, FormView):
         if d["cobrada"] or not limite:
             return True
         total = sum((f.cleaned_data["cantidad"] * (f.cleaned_data.get("precio_unitario")
-                                                   or f.cleaned_data["producto"].precio_venta)
+                                                   or cliente.precio_de(f.cleaned_data["producto"]))
                      for f in items if f.cleaned_data and f.cleaned_data.get("producto")), Decimal("0"))
         deuda_nueva = cc.cuenta_de(cliente).saldo + total
         if deuda_nueva <= limite:
@@ -732,8 +845,8 @@ class VentaCreate(ConPermiso, FormView):
                     if item_form.cleaned_data and item_form.cleaned_data.get("producto"):
                         item = item_form.save(commit=False)
                         item.venta = venta
-                        if item.precio_unitario is None:
-                            item.precio_unitario = item.producto.precio_venta  # precio de lista
+                        if item.precio_unitario is None:  # vacío: el precio especial del cliente o el de lista
+                            item.precio_unitario = venta.cliente.precio_de(item.producto)
                         item.save()
                         item.producto.mover_stock(
                             -item.cantidad, MovimientoStock.VENTA, usuario=request.user, venta=venta,
@@ -764,8 +877,9 @@ class VentaRemito(ConPermiso, DetailView):
         ctx = super().get_context_data(**kwargs)
         ctx["items"] = self.object.items.select_related("producto")
         ctx["fecha_local"] = timezone.localtime(self.object.fecha)
-        ctx["object"] = cc.con_estado([self.object])[0]
+        ctx["object"] = venta = cc.con_estado([self.object])[0]
         ctx["puede_cobrar"] = self.request.user.has_perm("taller.add_pago")
+        ctx["whatsapp_url"] = whatsapp.link(whatsapp.texto_remito(venta), venta.cliente.telefono)
         return ctx
 
 
@@ -827,11 +941,37 @@ class VentaAnular(ConPermiso, FormView):
         return redirect("venta_list")
 
 
+class EstadoCuentaPublico(TemplateView):
+    """Estado de cuenta de SOLO LECTURA que se le manda al cliente por WhatsApp. No pide login:
+    el link va firmado y vence (ver whatsapp.py). Muestra solo lo que el cliente necesita saber:
+    nada de usuarios, motivos internos ni datos de otros clientes."""
+    template_name = "taller/estado_publico.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        cliente_id = whatsapp.cliente_de_token(kwargs["token"])
+        cliente = Cliente.objects.filter(pk=cliente_id, activo=True).first() if cliente_id else None
+        if cliente is None:
+            raise Http404("El link no es válido o venció.")
+        cuenta = cc.cuenta_de(cliente)
+        ventas = cc.con_estado(cliente.ventas.filter(anulada_el__isnull=True).prefetch_related("items__producto"))
+        ctx.update(cliente=cliente, cuenta=cuenta, deuda=plata(cuenta.deuda), a_favor=plata(cuenta.a_favor),
+                   pendientes=[v for v in ventas if v.saldo > 0],
+                   pagos=cliente.pagos.filter(anulada_el__isnull=True)[:5], hoy=timezone.localdate())
+        return ctx
+
+
 # ---------- Pagos ----------
 
 class PagoList(ListadoBase):
     model = Pago
     campos_busqueda = ["cliente__nombre", "observacion"]
+    campo_fecha = "fecha"
+    columnas_excel = [("Fecha", lambda p: p.fecha), ("Cliente", lambda p: p.cliente.nombre), ("Monto", lambda p: Pesos(p.monto)),
+                      ("Medio", lambda p: p.get_medio_display()), ("Aplicado a", lambda p: f"Venta #{p.venta_id}" if p.venta_id else ""),
+                      ("Observación", lambda p: p.observacion),
+                      ("Registró", lambda p: p.registrado_por.username if p.registrado_por else ""),
+                      ("Anulado", lambda p: "Sí" if p.anulada else "")]
 
     def get_queryset(self):
         qs = super().get_queryset().select_related("cliente", "venta", "registrado_por")
@@ -1002,6 +1142,10 @@ class AuditoriaList(ListadoBase):
     model = Auditoria
     paginate_by = 30
     campos_busqueda = ["detalle", "usuario__username", "ip"]
+    campo_fecha = "fecha"
+    columnas_excel = [("Fecha y hora", lambda r: r.fecha), ("Usuario", lambda r: r.usuario.username if r.usuario else ""),
+                      ("Acción", lambda r: ACCIONES.get(r.accion, r.accion)), ("Detalle", lambda r: r.detalle),
+                      ("IP", lambda r: r.ip or "")]
 
     def get_queryset(self):
         qs = super().get_queryset().select_related("usuario")

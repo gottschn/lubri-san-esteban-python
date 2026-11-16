@@ -690,7 +690,8 @@ class BasesDelSistemaTests(TestCase):
         from .models import BajaLogica
         # Los renglones y el historial no se dan de baja solos: dependen de su venta o producto.
         # La auditoría solo se agrega: no se edita, ni se anula, ni se borra.
-        dependientes = {"VentaItem", "MovimientoStock", "Auditoria"}
+        # Los precios por cliente son configuración: se editan (vacío = lista), nunca se borran.
+        dependientes = {"VentaItem", "MovimientoStock", "Auditoria", "PrecioCliente"}
         for modelo in apps.get_app_config("taller").get_models():
             if modelo.__name__ in dependientes:
                 continue
@@ -891,6 +892,11 @@ class CargarDemoTests(TestCase):
         self.assertFalse(User.objects.filter(is_superuser=True).exists())
         self.assertTrue(User.objects.filter(username="dueno", is_superuser=False).exists())
 
+    def test_el_excel_trae_los_precios_especiales(self):
+        call_command("cargar_demo", stdout=StringIO())
+        mema = Cliente.objects.get(nombre="Mema")
+        self.assertEqual(mema.precio_de(Producto.objects.get(codigo="bc")), Decimal("1500"))
+
 
 class PaginacionTests(BaseTest):
     def test_el_paginado_conserva_todos_los_filtros(self):
@@ -919,6 +925,192 @@ class PantallasTests(TestCase):
                  reverse("usuario_update", args=[dueno.pk]), reverse("usuario_clave", args=[dueno.pk]),
                  reverse("usuario_baja", args=[dueno.pk]), reverse("cliente_baja", args=[cliente.pk]),
                  reverse("venta_list") + "?estado=deuda&page=1", reverse("cliente_list") + "?bajas=1",
+                 reverse("cliente_update", args=[cliente.pk]), reverse("pago_list") + "?desde=2026-07-01",
                  reverse("reportes") + "?mes=2026-07"]
         for url in urls:
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+
+class SeguridadLoginTests(TestCase):
+    def setUp(self):
+        User.objects.create_user("papa", password="Bidones.2026!")
+
+    def intentar(self, clave, ip="127.0.0.1"):
+        return self.client.post(reverse("login"), {"username": "papa", "password": clave}, REMOTE_ADDR=ip)
+
+    def test_bloquea_despues_de_varios_intentos_fallidos(self):
+        from .seguridad import INTENTOS_MAX
+        for _ in range(INTENTOS_MAX):
+            self.assertContains(self.intentar("mal"), "Usuario o contraseña incorrectos")
+        resp = self.intentar("Bidones.2026!")  # aunque ahora la ponga bien, está bloqueado
+        self.assertContains(resp, "Demasiados intentos fallidos")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertTrue(Auditoria.objects.filter(accion="LOGIN_BLOQUEADO").exists())
+
+    def test_el_bloqueo_es_solo_desde_esa_ip(self):
+        from .seguridad import INTENTOS_MAX
+        for _ in range(INTENTOS_MAX):
+            self.intentar("mal", ip="10.0.0.66")
+        self.assertRedirects(self.intentar("Bidones.2026!", ip="10.0.0.1"), reverse("inicio"))
+
+    def test_sesion_vence_por_inactividad(self):
+        from django.conf import settings
+        self.assertTrue(settings.SESSION_SAVE_EVERY_REQUEST)
+        self.assertLessEqual(settings.SESSION_COOKIE_AGE, 8 * 3600)
+
+    def test_contrasenas_debiles_rechazadas(self):
+        admin = User.objects.create_superuser("root", "", "x")
+        self.client.force_login(admin)
+        call_command("crear_roles", stdout=StringIO())
+        for clave in ["12345678", "corta1", "password"]:
+            resp = self.client.post(reverse("usuario_create"), {"username": "nuevo", "password1": clave, "password2": clave,
+                                                                "rol": Group.objects.get(name="Empleado").pk})
+            self.assertEqual(resp.status_code, 200, clave)
+        self.assertFalse(User.objects.filter(username="nuevo").exists())
+
+
+class WhatsAppTests(BaseTest):
+    def test_numero_argentino_a_formato_whatsapp(self):
+        from .whatsapp import numero_whatsapp
+        self.assertEqual(numero_whatsapp("11 2345-6789"), "5491123456789")
+        self.assertEqual(numero_whatsapp("011 2345-6789"), "5491123456789")
+        self.assertEqual(numero_whatsapp("+54 9 351 555-1234"), "5493515551234")
+        self.assertEqual(numero_whatsapp(""), "")
+
+    def test_cuenta_y_remito_tienen_link_de_whatsapp_con_el_mensaje(self):
+        from urllib.parse import unquote
+        self.cliente.telefono = "11 2345-6789"
+        self.cliente.save()
+        self.vender([(self.bc, "2", "")])
+        resp = self.client.get(reverse("cliente_detalle", args=[self.cliente.pk]))
+        link = resp.context["whatsapp_url"]
+        self.assertTrue(link.startswith("https://wa.me/5491123456789?text="))
+        self.assertIn("Total a pagar: $ 4.000,00", unquote(link))
+        self.assertIn("/cuenta/", unquote(link))  # incluye el link de solo lectura
+        resp = self.client.get(reverse("venta_remito", args=[Venta.objects.get().pk]))
+        self.assertIn("Estado: Pendiente (debe $ 4.000,00)", unquote(resp.context["whatsapp_url"]))
+
+    def test_link_de_solo_lectura_sin_login(self):
+        from .whatsapp import token_cliente
+        self.vender([(self.bc, "2", "")])
+        token = token_cliente(self.cliente)
+        self.client.logout()
+        resp = self.client.get(reverse("estado_publico", args=[token]))
+        self.assertContains(resp, "Total a pagar")
+        self.assertContains(resp, "4.000,00")
+        self.assertContains(resp, "noindex")
+        self.assertNotContains(resp, "admin")  # no muestra usuarios internos
+
+    def test_link_alterado_vencido_o_de_cliente_dado_de_baja_no_funciona(self):
+        from unittest import mock
+        from .whatsapp import token_cliente
+        token = token_cliente(self.cliente)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("estado_publico", args=[token[:-2] + "xx"])).status_code, 404)
+        import time
+        dentro_de_un_anio = time.time() + 365 * 24 * 3600
+        with mock.patch("time.time", return_value=dentro_de_un_anio):
+            self.assertEqual(self.client.get(reverse("estado_publico", args=[token])).status_code, 404)
+        self.cliente.dar_de_baja(self.admin, "Cerró")
+        self.assertEqual(self.client.get(reverse("estado_publico", args=[token])).status_code, 404)
+
+
+class ExcelTests(BaseTest):
+    def setUp(self):
+        super().setUp()
+        hace = lambda dias: (timezone.localdate() - timedelta(days=dias)).isoformat()
+        self.vender([(self.bc, "2", "")], fecha=hace(40))
+        self.vender([(self.ba, "1", "")], fecha=hace(1))
+
+    def leer(self, resp):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        self.assertEqual(resp["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        return load_workbook(BytesIO(resp.content)).active
+
+    def test_exporta_todo_lo_filtrado_con_importes_como_numeros(self):
+        hoja = self.leer(self.client.get(reverse("venta_list") + "?formato=xlsx"))
+        self.assertEqual(hoja["A1"].value, "N°")
+        self.assertEqual(hoja.max_row, 3)  # encabezado + 2 ventas
+        totales = sorted(hoja.cell(row=r, column=6).value for r in (2, 3))
+        self.assertEqual(totales, [1800, 4000])  # números, no texto: se pueden sumar en Excel
+        self.assertTrue(Auditoria.objects.filter(accion="EXPORTAR").exists())
+
+    def test_filtro_por_fechas(self):
+        desde = (timezone.localdate() - timedelta(days=7)).isoformat()
+        resp = self.client.get(reverse("venta_list") + f"?desde={desde}")
+        self.assertEqual(len(resp.context["object_list"]), 1)
+        hoja = self.leer(self.client.get(reverse("venta_list") + f"?desde={desde}&formato=xlsx"))
+        self.assertEqual(hoja.max_row, 2)
+
+    def test_cuenta_corriente_a_excel(self):
+        hoja = self.leer(self.client.get(reverse("cliente_detalle", args=[self.cliente.pk]) + "?formato=xlsx"))
+        self.assertEqual(hoja.cell(row=hoja.max_row, column=5).value, 5800)  # saldo final
+
+    def test_el_empleado_no_exporta(self):
+        call_command("crear_roles", stdout=StringIO())
+        empleado = User.objects.create_user("empleado", password="x")
+        empleado.groups.add(Group.objects.get(name="Empleado"))
+        self.client.force_login(empleado)
+        self.assertEqual(self.client.get(reverse("venta_list") + "?formato=xlsx").status_code, 403)
+        self.assertNotContains(self.client.get(reverse("venta_list")), "formato=xlsx")
+
+
+class PrecioClienteTests(BaseTest):
+    def test_precio_especial_se_usa_al_vender_y_queda_auditado(self):
+        self.client.post(reverse("cliente_update", args=[self.cliente.pk]),
+                         {"nombre": self.cliente.nombre, "tipo": "LUBRICENTRO", f"precio_{self.bc.pk}": "1500"})
+        self.vender([(self.bc, "2", ""), (self.ba, "1", "")])
+        self.assertEqual(Venta.objects.get().total, Decimal("4800"))  # 2 x 1500 especial + 1 x 1800 lista
+        self.assertTrue(Auditoria.objects.filter(accion="PRECIO_CLIENTE").exists())
+
+    def test_vacio_vuelve_al_precio_de_lista_sin_borrar(self):
+        self.client.post(reverse("cliente_update", args=[self.cliente.pk]),
+                         {"nombre": self.cliente.nombre, "tipo": "LUBRICENTRO", f"precio_{self.bc.pk}": "1500"})
+        self.client.post(reverse("cliente_update", args=[self.cliente.pk]),
+                         {"nombre": self.cliente.nombre, "tipo": "LUBRICENTRO", f"precio_{self.bc.pk}": ""})
+        self.assertEqual(self.cliente.precio_de(self.bc), Decimal("2000"))
+        self.assertTrue(self.cliente.precios.filter(producto=self.bc, precio__isnull=True).exists())
+
+    def test_el_empleado_no_ve_los_precios(self):
+        call_command("crear_roles", stdout=StringIO())
+        empleado = User.objects.create_user("empleado", password="x")
+        empleado.groups.add(Group.objects.get(name="Empleado"))
+        self.client.force_login(empleado)
+        resp = self.client.get(reverse("cliente_update", args=[self.cliente.pk]))
+        self.assertFalse(any(n.startswith("precio_") for n in resp.context["form"].fields))
+
+
+class ResumenTests(BaseTest):
+    def test_comando_y_boton_del_panel(self):
+        self.vender([(self.bc, "2", "")])
+        salida = StringIO()
+        call_command("resumen_semanal", stdout=salida)
+        self.assertIn("Vendido: $ 4.000,00", salida.getvalue())
+        self.assertIn("Lubricentro Colón: $ 4.000,00", salida.getvalue())
+        self.assertTrue(self.client.get(reverse("inicio")).context["resumen_whatsapp"].startswith("https://wa.me/"))
+
+    def test_mail(self):
+        from django.core import mail
+        from django.core.management.base import CommandError
+        from django.test import override_settings
+        with override_settings(EMAIL_HOST=""):
+            with self.assertRaises(CommandError):
+                call_command("resumen_semanal", email=["papa@ejemplo.com"], stdout=StringIO())
+        with override_settings(EMAIL_HOST="smtp.ejemplo.com",
+                               EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            call_command("resumen_semanal", email=["papa@ejemplo.com"], stdout=StringIO())
+        self.assertEqual(mail.outbox[0].to, ["papa@ejemplo.com"])
+
+
+class PWATests(TestCase):
+    def test_manifest_service_worker_y_pagina_sin_conexion(self):
+        import json
+        manifest = json.loads(self.client.get("/manifest.webmanifest").content)
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual({i["sizes"] for i in manifest["icons"]}, {"192x192", "512x512"})
+        sw = self.client.get("/sw.js")
+        self.assertEqual(sw["Content-Type"], "application/javascript")
+        self.assertContains(sw, reverse("offline"))
+        self.assertContains(self.client.get(reverse("offline")), "Sin conexión")
+        self.assertContains(self.client.get(reverse("login")), 'rel="manifest"')

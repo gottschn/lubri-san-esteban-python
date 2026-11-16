@@ -17,7 +17,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from taller.views import pesos
-from taller.models import Cliente, Compra, MovimientoStock, Pago, Producto, Proveedor, Venta, VentaItem
+from taller.models import Cliente, Compra, MovimientoStock, Pago, PrecioCliente, Producto, Proveedor, Venta, VentaItem
 
 from . import datos_excel as datos
 
@@ -67,6 +67,7 @@ class Command(BaseCommand):
 
         # Compras y ventas se procesan juntas, EN ORDEN DE FECHA, para que el historial de stock
         # muestre el saldo real día por día (compras a las 9:00, entregas a las 12:00).
+        ultimo_precio = {}
         eventos = [(date.fromisoformat(c[2]), 0, "compra", c) for c in datos.COMPRAS]
         eventos += [(date.fromisoformat(v[1]), 1, "venta", v) for v in datos.VENTAS]
         for dia, _orden, tipo, fila in sorted(eventos, key=lambda e: (e[0], e[1])):
@@ -88,6 +89,12 @@ class Command(BaseCommand):
                                         medio=Pago.OTRO, venta=venta, observacion="Cobro de la planilla")
                 item.producto.mover_stock(-cant, MovimientoStock.VENTA, venta=venta, fecha=venta.fecha,
                                           detalle=f"Venta #{venta.pk} a {cliente}: {cant} {item.producto.nombre}")
+                ultimo_precio[(cliente, codigo)] = Decimal(precio)
+
+        # Precio especial de cada cliente: el último que pagó, si es distinto al de lista.
+        for (cliente, codigo), precio in ultimo_precio.items():
+            if precio != por_codigo[codigo].precio_venta:
+                PrecioCliente.objects.create(cliente=clientes[cliente], producto=por_codigo[codigo], precio=precio)
 
     def resumen(self):
         bidon = Producto.objects.get(nombre="Bidón 5 L")

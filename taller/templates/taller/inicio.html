@@ -4,6 +4,7 @@
   <h1 class="h3 m-0">Panel</h1>
   <div class="d-flex gap-2">
     {% if perms.taller.add_compra %}<a class="btn btn-outline-primary" href="{% url 'compra_create' %}">+ Nueva compra</a>{% endif %}
+    {% if resumen_whatsapp %}<a class="btn btn-whatsapp" href="{{ resumen_whatsapp }}" target="_blank" rel="noopener">{% include "taller/_icono_whatsapp.html" %} Resumen semanal</a>{% endif %}
     {% if perms.taller.add_venta %}<a class="btn btn-primario" href="{% url 'venta_create' %}">+ Nueva venta</a>{% endif %}
   </div>
 </div>

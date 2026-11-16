@@ -5,6 +5,7 @@
 {% block content %}
 <div class="d-flex justify-content-center gap-2 mb-3 no-print">
   <button class="btn btn-primario" onclick="window.print()">Imprimir</button>
+  <a class="btn btn-whatsapp" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{% include "taller/_icono_whatsapp.html" %} Enviar por WhatsApp</a>
   <a class="btn btn-outline-secondary" href="{% url 'venta_list' %}">Volver</a>
 </div>
 <div class="row justify-content-center">

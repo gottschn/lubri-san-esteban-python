@@ -78,6 +78,11 @@ class Cliente(BajaLogica):
         ordering = ["nombre"]
         permissions = [("gestionar_credito", "Puede definir límites de crédito y autorizar excesos")]
 
+    def precio_de(self, producto):
+        """Precio que se le cobra a este cliente: el especial si tiene, si no el de lista."""
+        especial = next((p.precio for p in self.precios.all() if p.producto_id == producto.pk), None)
+        return especial or producto.precio_venta
+
     def __str__(self):
         # Así se muestra el cliente en listas desplegables, admin, etc.
         return self.nombre
@@ -250,6 +255,25 @@ class VentaItem(models.Model):
 
     def __str__(self):
         return f"{self.cantidad} x {self.producto.nombre}"
+
+
+class PrecioCliente(models.Model):
+    """Precio especial de un producto para un cliente (en el Excel, Mema pagaba $ 1.500 el bidón).
+    Es configuración: se edita, nunca se borra. Precio vacío = vuelve al precio de lista.
+    Las ventas viejas no cambian: cada renglón guarda el precio con el que se vendió."""
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name="precios")
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name="+")
+    precio = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, validators=[PRECIO_POSITIVO],
+                                 help_text="Vacío = precio de lista")
+    actualizado_el = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "precio por cliente"
+        verbose_name_plural = "precios por cliente"
+        constraints = [models.UniqueConstraint(fields=["cliente", "producto"], name="un_precio_por_cliente_y_producto")]
+
+    def __str__(self):
+        return f"{self.cliente} - {self.producto.nombre}: {self.precio or 'lista'}"
 
 
 class Pago(models.Model):

@@ -18,12 +18,13 @@ límite de crédito, auditoría, login y roles.
 ## Comandos
 
 ```bash
-python manage.py test             # 102 tests; tienen que pasar antes de subir
+python manage.py test             # 121 tests; tienen que pasar antes de subir
 python manage.py makemigrations   # después de cambiar models.py
 python manage.py migrate          # también aplica roles y permisos de PostgreSQL
 python manage.py cargar_demo      # usuarios de prueba y datos del Excel
 python manage.py createsuperuser  # el administrador (única forma de crearlo)
 python manage.py verificar_stock  # el stock coincide con el historial
+python manage.py resumen_semanal  # resumen de la semana (--email para mandarlo)
 python manage.py runserver
 ```
 
@@ -34,6 +35,9 @@ python manage.py runserver
 - `taller/forms.py`: validaciones de formularios
 - `taller/cuenta_corriente.py`: deudas, estado de pago y reparto FIFO de pagos
 - `taller/auditoria.py`: registro de auditoría y señales de login
+- `taller/seguridad.py`: bloqueo de login · `taller/whatsapp.py`: links wa.me y link firmado
+- `taller/excel.py`: exportar (en ListadoBase alcanza con `columnas_excel`) · `taller/resumen.py`: resumen semanal
+- `taller/templates/pwa/`: manifest y service worker (no cachear pantallas con datos)
 - `taller/templates/taller/`: pantallas (Bootstrap 5)
 - `taller/admin.py`: panel /admin/ sin borrados
 - `taller/apps.py`: permisos de PostgreSQL después de `migrate`

@@ -22,7 +22,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 | Usuarios | Se desactivan desde **Usuarios** (no pueden entrar; su historial queda) | `is_active` |
 
 - 🧪 Todo modelo nuevo de `taller` hereda de `BajaLogica` **o** tiene anulación (`anulada_el`)
-  (excepciones justificadas en el test: renglones, historial de stock y auditoría).
+  (excepciones justificadas en el test: renglones, historial de stock, auditoría y precios por cliente).
 - El motivo es obligatorio (mínimo 5 caracteres) y se guarda el usuario que lo hizo.
 - Los listados muestran solo activos (`Modelo.objects.activos()`); los dados de baja se ven con "Ver dados de baja".
 - Los formularios nuevos solo ofrecen registros activos en sus listas desplegables.
@@ -117,7 +117,22 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
   (`taller/auditoria.py`); las clases base (`AltaBase`, `ModificacionBase`, `BajaBase`, `ReactivarBase`) ya lo hacen.
 - 🧪 Solo el Dueño la ve (`view_auditoria`); no existen permisos para agregarla, cambiarla ni borrarla.
 
-## 7. Configuración y secretos
+## 7. Seguridad, WhatsApp, Excel y app
+
+- 🧪 **Login**: después de `LOGIN_INTENTOS_MAX` (5) intentos fallidos seguidos, ese usuario queda bloqueado
+  `LOGIN_BLOQUEO_MINUTOS` (15) desde esa IP. Queda en la auditoría (`LOGIN_BLOQUEADO`).
+- 🧪 La sesión vence después de `SESION_MINUTOS` (120) sin uso. Contraseñas: mínimo 8, no comunes, no solo números.
+- 🧪 **WhatsApp**: el sistema nunca manda mensajes solo; arma el link `wa.me` y la persona lo envía.
+- 🧪 El **link de solo lectura** del cliente va firmado, vence a los `ESTADO_CUENTA_DIAS` (30) y deja de andar
+  si el cliente se da de baja. Muestra solo su saldo, sus entregas pendientes y sus pagos: nada interno.
+- 🧪 **Excel**: solo con permiso `ver_reportes` (Dueño). Exporta todo lo filtrado, con importes como números.
+  Cada exportación queda en la auditoría (`EXPORTAR`).
+- 🧪 **Precio por cliente** (`PrecioCliente`): vacío = precio de lista; se edita, nunca se borra; solo quien
+  puede cambiar productos (Dueño) lo ve. Cada cambio queda auditado (`PRECIO_CLIENTE`).
+- 🧪 **PWA**: el teléfono guarda solo logo, íconos y la página "Sin conexión". Las pantallas con datos
+  se piden siempre al servidor: nunca se ve un saldo viejo ni quedan datos del negocio en el celular.
+
+## 8. Configuración y secretos
 
 - La clave secreta, el modo debug y las contraseñas de la base van en `.env`, **nunca en el código**
   ni en GitHub. `.env.example` muestra las variables sin valores reales.
@@ -129,7 +144,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 8. Arquitectura y código
+## 9. Arquitectura y código
 
 - Patrón MVC (Django lo llama MTV): reglas de negocio en `models.py`, decisiones en `views.py`,
   validaciones de formularios en `forms.py`, presentación en `templates/`. Los templates no deciden nada.
@@ -141,7 +156,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 9. Cambios en la base de datos
+## 10. Cambios en la base de datos
 
 - Nunca editar una migración ya aplicada: se crea una nueva con `python manage.py makemigrations`.
 - 🧪 GitHub Actions verifica que no falten migraciones (`makemigrations --check`).
@@ -150,8 +165,8 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 10. Tests
+## 11. Tests
 
 - Cada regla nueva o bug corregido lleva su test en `taller/tests.py`.
-- Antes de subir: `python manage.py test` (102 tests). GitHub Actions los corre en un
+- Antes de subir: `python manage.py test` (121 tests). GitHub Actions los corre en un
   PostgreSQL temporal, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.

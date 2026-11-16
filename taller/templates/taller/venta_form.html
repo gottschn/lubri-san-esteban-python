@@ -24,7 +24,7 @@
               <label class="form-check-label" for="{{ form.cobrada.id_for_label }}">{{ form.cobrada.label }}</label>
             </div>
           </div>
-          <div class="col-md-3 offset-md-9">
+          <div class="col-md-3">
             <label class="form-label small" for="{{ form.medio.id_for_label }}">{{ form.medio.label }}</label>
             {{ form.medio }}
           </div>
@@ -41,19 +41,39 @@
         {{ items.management_form }}
         {% for e in items.non_form_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
 
-        <table class="table align-middle">
-          <thead><tr><th>Producto</th><th style="width:120px">Cantidad</th><th style="width:170px">Precio c/u</th></tr></thead>
-          <tbody>
-          {% for f in items %}
-            <tr>
-              <td>{{ f.producto }}{% for e in f.producto.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
-              <td>{{ f.cantidad }}{% for e in f.cantidad.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
-              <td>{{ f.precio_unitario }}{% for e in f.precio_unitario.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-        <p class="text-muted small">Dejá el precio vacío para usar el de lista (bc $ 2.000 · ba $ 1.800), o cargá el precio acordado con el cliente. Se descuenta el stock al guardar.</p>
+        {% comment %} Renglones: en el celular cada uno se apila (producto arriba, cantidad y precio abajo). {% endcomment %}
+        <div class="d-none d-md-flex row g-2 small fw-semibold text-muted mb-1">
+          <div class="col-md-6">Producto</div><div class="col-md-2">Cantidad</div><div class="col-md-4">Precio c/u</div>
+        </div>
+        {% for f in items %}
+          <div class="row g-2 mb-3 pb-3 border-bottom renglon">
+            <div class="col-12 col-md-6">{{ f.producto }}{% for e in f.producto.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+            <div class="col-5 col-md-2">{{ f.cantidad }}{% for e in f.cantidad.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+            <div class="col-7 col-md-4">{{ f.precio_unitario }}{% for e in f.precio_unitario.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+          </div>
+        {% endfor %}
+        <p class="text-muted small">Dejá el precio vacío para usar el del cliente (su precio especial, si tiene, o el de lista), o cargá otro precio acordado. Se descuenta el stock al guardar.</p>
+        {{ precios|json_script:"precios-venta" }}
+        <script>
+          // Muestra en cada renglón el precio que se va a usar si se deja vacío.
+          (function () {
+            const precios = JSON.parse(document.getElementById("precios-venta").textContent);
+            const cliente = document.getElementById("{{ form.cliente.id_for_label }}");
+            function actualizar() {
+              const especiales = precios.clientes[cliente.value] || {};
+              document.querySelectorAll("select[name$='-producto']").forEach(function (sel) {
+                const input = document.getElementsByName(sel.name.replace("-producto", "-precio_unitario"))[0];
+                if (!input) return;
+                const p = sel.value;
+                input.placeholder = !p ? "Precio" : especiales[p] ? especiales[p] + " (cliente)"
+                                  : precios.lista[p] ? precios.lista[p] + " (lista)" : "Precio";
+              });
+            }
+            cliente.addEventListener("change", actualizar);
+            document.querySelectorAll("select[name$='-producto']").forEach(s => s.addEventListener("change", actualizar));
+            actualizar();
+          })();
+        </script>
 
         <button class="btn btn-primario">Registrar venta</button>
         <a class="btn btn-link" href="{% url 'venta_list' %}">Cancelar</a>

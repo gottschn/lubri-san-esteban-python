@@ -45,6 +45,8 @@ urlpatterns = [
     path("pagos/<int:pk>/anular/", views.PagoAnular.as_view(), name="pago_anular"),
 
     path("reportes/", views.ReportesView.as_view(), name="reportes"),
+    # Link de solo lectura que se manda al cliente por WhatsApp (firmado, sin login).
+    path("cuenta/<str:token>/", views.EstadoCuentaPublico.as_view(), name="estado_publico"),
     path("auditoria/", views.AuditoriaList.as_view(), name="auditoria_list"),
 
     # Usuarios: solo el administrador. El administrador mismo se crea desde la base

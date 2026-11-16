@@ -1,2 +1,3 @@
 Django>=5.1,<6.0   # 5.1+: {% querystring %} para el paginado genérico
+openpyxl>=3.1,<4.0       # exportar a Excel
 psycopg[binary]>=3.1.8,<4.0   # conector de PostgreSQL

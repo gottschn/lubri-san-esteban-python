@@ -4,10 +4,15 @@
   <h1 class="h3 m-0">{{ titulo }}{% if ver_bajas %} <span class="badge bg-secondary align-middle fs-6">dados de baja</span>{% endif %}</h1>
   <div class="d-flex flex-wrap gap-2">
     <form method="get" class="d-flex gap-2">
-      {% for clave, valores in request.GET.lists %}{% if clave != "q" and clave != "page" %}{% for valor in valores %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endfor %}{% endif %}{% endfor %}
+      {% for clave, valores in request.GET.lists %}{% if clave != "q" and clave != "page" and clave != "desde" and clave != "hasta" %}{% for valor in valores %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endfor %}{% endif %}{% endfor %}
+      {% if con_fechas %}
+        <input class="form-control" type="date" name="desde" value="{{ desde }}" aria-label="Desde" title="Desde">
+        <input class="form-control" type="date" name="hasta" value="{{ hasta }}" aria-label="Hasta" title="Hasta">
+      {% endif %}
       <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Buscar..." aria-label="Buscar">
       <button class="btn btn-outline-secondary">Buscar</button>
     </form>
+    {% if puede_exportar %}<a class="btn btn-outline-secondary text-nowrap" href="{% querystring formato='xlsx' page=None %}" title="Baja a Excel todo lo filtrado">Excel</a>{% endif %}
     {% if con_bajas %}
       {% if ver_bajas %}<a class="btn btn-outline-secondary text-nowrap" href="{% querystring bajas=None page=None %}">Ver activos</a>
       {% else %}<a class="btn btn-outline-secondary text-nowrap" href="{% querystring bajas='1' page=None %}">Ver dados de baja</a>{% endif %}

@@ -17,7 +17,7 @@ from decimal import Decimal
 from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
-from .models import Pago, Venta, VentaItem
+from .models import Cliente, Pago, Venta, VentaItem
 
 CERO = Decimal("0.00")
 PENDIENTE, PARCIAL, PAGADA, ANULADA = "PENDIENTE", "PARCIAL", "PAGADA", "ANULADA"
@@ -139,3 +139,20 @@ def anotar_saldos(clientes):
         entregado=Coalesce(Subquery(entregado, output_field=IMPORTE), Value(CERO), output_field=IMPORTE),
         cobrado=Coalesce(Subquery(cobrado, output_field=IMPORTE), Value(CERO), output_field=IMPORTE),
     ).annotate(saldo=ExpressionWrapper(F("entregado") - F("cobrado"), output_field=IMPORTE))
+
+
+def deudores():
+    """Clientes que deben, de mayor a menor: cuánto, desde cuándo, cuántas entregas sin cubrir
+    y si pasaron su límite de crédito."""
+    cuentas = {cid: c for cid, c in calcular_cuentas().items() if c.deuda > 0}
+    pendientes = {vid: cid for cid, c in cuentas.items() for vid, e in c.ventas.items() if e.saldo > 0}
+    fechas = dict(Venta.objects.filter(pk__in=pendientes).values_list("pk", "fecha"))
+    clientes = Cliente.objects.in_bulk(cuentas)
+    lista = []
+    for cid, cuenta in cuentas.items():
+        mias = [fechas[vid] for vid, c in pendientes.items() if c == cid]
+        cliente = clientes[cid]
+        lista.append({"cliente": cliente, "deuda": cuenta.deuda, "desde": min(mias) if mias else None,
+                      "entregas": len(mias),
+                      "excedido": bool(cliente.limite_credito) and cuenta.deuda > cliente.limite_credito})
+    return sorted(lista, key=lambda d: -d["deuda"])

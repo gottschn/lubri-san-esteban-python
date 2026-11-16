@@ -1,0 +1,14 @@
+{% extends "taller/base.html" %}
+{% load static %}
+{% block title %}Sin conexión · San Esteban{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6 text-center py-5">
+    <img src="{% static 'taller/logo.svg' %}" alt="" width="96" height="96" class="mb-3">
+    <h1 class="h3">Sin conexión</h1>
+    <p class="text-muted">No hay internet en este momento. Los datos del negocio no se guardan en el teléfono,
+      así que hace falta conexión para ver o cargar ventas y pagos.</p>
+    <button class="btn btn-primario" onclick="location.reload()">Reintentar</button>
+  </div>
+</div>
+{% endblock %}

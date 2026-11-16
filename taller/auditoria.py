@@ -10,6 +10,7 @@ from .models import Auditoria
 # Acciones conocidas (el campo acepta cualquier texto, pero conviene usar siempre estas).
 ACCIONES = {
     "LOGIN": "Inicio de sesión", "LOGOUT": "Cierre de sesión", "LOGIN_FALLIDO": "Login fallido",
+    "LOGIN_BLOQUEADO": "Login bloqueado",
     "ALTA": "Alta", "MODIFICACION": "Modificación", "BAJA": "Baja", "REACTIVACION": "Reactivación",
     "NUEVA_VENTA": "Nueva venta", "ANULAR_VENTA": "Anulación de venta", "LIMITE_SUPERADO": "Límite de crédito superado",
     "NUEVO_PAGO": "Pago registrado", "ANULAR_PAGO": "Anulación de pago",
@@ -18,6 +19,7 @@ ACCIONES = {
     "USUARIO_ALTA": "Alta de usuario", "USUARIO_MODIFICACION": "Cambio de usuario",
     "USUARIO_BAJA": "Baja de usuario", "USUARIO_REACTIVACION": "Reactivación de usuario",
     "USUARIO_CLAVE": "Cambio de contraseña",
+    "PRECIO_CLIENTE": "Precio especial", "EXPORTAR": "Exportación a Excel",
 }
 
 
@@ -46,4 +48,5 @@ def al_salir(sender, request, user, **kwargs):
 @receiver(user_login_failed)
 def al_fallar(sender, credentials, request=None, **kwargs):
     # Nunca se guarda la contraseña probada: solo el usuario que se intentó usar.
-    auditar(request, "LOGIN_FALLIDO", f"Intento fallido con el usuario \"{credentials.get('username', '')}\"")
+    from .seguridad import detalle_fallido  # import acá para evitar una importación circular
+    auditar(request, "LOGIN_FALLIDO", detalle_fallido(credentials.get("username", "")))

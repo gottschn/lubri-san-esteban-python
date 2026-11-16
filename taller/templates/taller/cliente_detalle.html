@@ -6,10 +6,14 @@
   <div class="d-flex flex-wrap gap-2">
     {% if puede_cobrar and object.activo %}<a class="btn btn-primario" href="{% url 'pago_create' %}?cliente={{ object.pk }}{% if deuda %}&monto={{ deuda }}{% endif %}&volver={{ request.path|urlencode }}">Registrar pago</a>{% endif %}
     {% if perms.taller.add_venta and object.activo %}<a class="btn btn-outline-primary" href="{% url 'venta_create' %}?cliente={{ object.pk }}">+ Nueva venta</a>{% endif %}
+    <a class="btn btn-whatsapp" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{% include "taller/_icono_whatsapp.html" %} Enviar estado</a>
     {% if perms.taller.change_cliente %}<a class="btn btn-outline-secondary" href="{% url 'cliente_update' object.pk %}">Editar datos</a>{% endif %}
   </div>
 </div>
-<p class="text-muted mb-4">{{ object.get_tipo_display }}{% if object.telefono %} · Tel. {{ object.telefono }}{% endif %}{% if object.direccion %} · {{ object.direccion }}{% endif %}</p>
+<p class="text-muted mb-4">{{ object.get_tipo_display }}{% if object.telefono %} · Tel. {{ object.telefono }}{% endif %}{% if object.direccion %} · {{ object.direccion }}{% endif %}
+  · <a class="small" href="{{ url_estado }}" target="_blank" rel="noopener" title="Lo que ve el cliente con el link que le mandás por WhatsApp">Ver lo que ve el cliente</a>
+  {% if perms.taller.ver_reportes %}· <a class="small" href="?formato=xlsx">Bajar a Excel</a>{% endif %}
+  {% if precios_especiales %}<br><span class="small">Precios especiales: {% for p in precios_especiales %}<span class="chip chip-{{ p.producto.codigo }} me-1">{{ p.producto.codigo|default:p.producto.nombre }} $ {{ p.precio|floatformat:"2g" }}</span>{% endfor %}</span>{% endif %}</p>
 
 <div class="row g-3 mb-4">
   <div class="col-md col-6"><div class="card p-3 h-100"><div class="text-muted small">Entregado</div><div class="stat-num">$ {{ entregado }}</div></div></div>

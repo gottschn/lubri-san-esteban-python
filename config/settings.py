@@ -108,9 +108,23 @@ DATABASES = {
     }
 }
 
+# Contraseñas: mínimo 8 caracteres, que no se parezcan al usuario, que no sean de las
+# más usadas ("12345678", "password") y que no sean solo números.
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# Sesión: se cierra sola después de un rato SIN USO (por si queda abierta en un celular).
+# Cada pedido renueva el plazo. Se cambia con SESION_MINUTOS en el .env.
+SESSION_COOKIE_AGE = int(os.environ.get("SESION_MINUTOS", "120")) * 60
+SESSION_SAVE_EVERY_REQUEST = True
+
+# Con HTTPS (en el servidor, DJANGO_HTTPS=1): las cookies de sesión y CSRF solo viajan cifradas.
+if os.environ.get("DJANGO_HTTPS") == "1":
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
 
 LANGUAGE_CODE = "es-ar"
 TIME_ZONE = "America/Argentina/Buenos_Aires"
@@ -125,3 +139,14 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"                 # a dónde manda si no estás logueado
 LOGIN_REDIRECT_URL = "inicio"       # a dónde va después de loguearse
 LOGOUT_REDIRECT_URL = "login"
+
+# Mail (para el resumen semanal). Si no se configura, no se manda nada.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "sistema@sanesteban.local")
+
+# Días que dura el link de estado de cuenta que se manda al cliente por WhatsApp.
+ESTADO_CUENTA_DIAS = int(os.environ.get("ESTADO_CUENTA_DIAS", "30"))

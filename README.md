@@ -11,6 +11,13 @@ Sistema de gestión para la venta de bidones a lubricentros y comercios.
 - **Límite de crédito** por cliente: el empleado no puede pasarlo; el dueño puede autorizarlo.
 - **Auditoría**: quién hizo qué, cuándo y desde qué IP (solo dueño, nadie puede editarla).
 - **Usuarios**: el administrador da de alta Dueños y Empleados desde la app.
+- **Seguridad**: bloqueo después de 5 intentos fallidos de login, sesión que vence sin uso y contraseñas fuertes.
+- **WhatsApp**: botones para mandar el remito, el estado de cuenta (con un link de solo lectura para el
+  cliente) y el resumen semanal. Sin API paga: abre WhatsApp con el mensaje armado.
+- **Excel**: cada listado se baja a Excel con lo filtrado (incluido el rango de fechas); también la cuenta corriente.
+- **Precio por cliente**: precio especial de bc y ba para cada cliente; si no tiene, se usa el de lista.
+- **Resumen semanal**: `python manage.py resumen_semanal [--email ...]` o el botón del Panel.
+- **App en el celular (PWA)**: se instala desde el navegador como una app, con página "Sin conexión".
 - **Stock automático**: compras suman, ventas restan. bc y ba salen del mismo bidón 5 L.
 - **Remito imprimible** de cada venta.
 - **Reportes** (solo dueño): entregado, cobrado, deuda, comprado, caja y mes a mes.
@@ -89,7 +96,7 @@ para asistentes de IA.
 python manage.py test
 ```
 
-102 pruebas en `taller/tests.py` (sobre PostgreSQL), incluida una que verifica que la carga del Excel da
+121 pruebas en `taller/tests.py` (sobre PostgreSQL), incluida una que verifica que la carga del Excel da
 los mismos totales: 824 bidones en stock, $ 1.322.500 entregado, $ 172.000 de deuda,
 $ 936.084 comprado y $ 214.416 en caja.
 
@@ -110,6 +117,11 @@ lubricentro/
     │                       Pago, MovimientoStock, Auditoria
     ├── cuenta_corriente.py cálculo de deudas y estado de pago (FIFO, sin datos guardados)
     ├── auditoria.py        registro de auditoría y señales de login/logout
+    ├── seguridad.py        bloqueo de login por intentos fallidos
+    ├── whatsapp.py         links de WhatsApp y link firmado de solo lectura
+    ├── excel.py            exportación a Excel (openpyxl)
+    ├── resumen.py          resumen semanal (Panel y comando)
+    ├── templates/pwa/      manifest y service worker (app instalable)
     ├── views.py            CONTROLADOR: ABM, ventas, pagos, usuarios, reportes, permisos
     ├── urls.py             rutas
     ├── forms.py            formularios y validaciones

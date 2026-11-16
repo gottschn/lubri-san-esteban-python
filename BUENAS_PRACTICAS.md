@@ -16,6 +16,9 @@ acá está el **cómo**.
 | `ReactivarBase` | `views.py` | Reactivar por POST |
 | `AuditadoMixin` | `views.py` | Las altas y modificaciones quedan en la auditoría (cambiá `accion_auditoria` / `detalle_auditoria()`) |
 | `auditar()` | `auditoria.py` | Registrar cualquier otra acción: `auditar(self.request, "NUEVO_PAGO", "detalle")` |
+| `campo_fecha` | `ListadoBase` | Filtro por rango de fechas `?desde=&hasta=` con dos campos en la cabecera |
+| `columnas_excel` | `ListadoBase` | Botón "Excel": exporta todo lo filtrado. `[("Total", lambda v: Pesos(v.total)), ...]` |
+| `whatsapp.link(texto, telefono)` | `whatsapp.py` | Botón que abre WhatsApp con el mensaje armado |
 | `cuenta_corriente` | `cuenta_corriente.py` | `cuenta_de(cliente)`, `con_estado(ventas)`, `anotar_saldos(qs)`: deudas calculadas |
 | `BajaLogica` | `models.py` | Campos `activo`, `fecha_baja`, `baja_por`, `motivo_baja`; `.activos()`, `dar_de_baja()`, `reactivar()` |
 | `BootstrapMixin` | `forms.py` | Clases de Bootstrap en todos los campos |
