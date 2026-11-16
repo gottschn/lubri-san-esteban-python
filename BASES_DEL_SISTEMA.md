@@ -64,7 +64,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 ## 3. Pagos, deudas y crédito
 
 - 🧪 La deuda y el estado de cada venta (PENDIENTE, PARCIAL, PAGADA) **no se guardan**: se calculan
-  en `taller/cuenta_corriente.py` a partir de ventas y pagos vigentes. Nunca agregar un campo "pagada"
+  en `taller/servicios/cuenta_corriente.py` a partir de ventas y pagos vigentes. Nunca agregar un campo "pagada"
   ni "saldo".
 - 🧪 Reparto de un pago: primero la venta indicada ("Aplicar primero a"), después las ventas más viejas
   (FIFO). Lo que sobra queda **a favor** del cliente y cubre sus próximas ventas.
@@ -114,7 +114,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 - 🧪 Se registran: login, logout, login fallido (sin la contraseña), altas, modificaciones, bajas,
   reactivaciones, ventas, pagos, compras, anulaciones, ajustes de stock, límites superados y cambios de usuarios.
 - Cada registro guarda usuario, acción, detalle, fecha y IP. Se agrega con `auditar(request, ACCION, detalle)`
-  (`taller/auditoria.py`); las clases base (`AltaBase`, `ModificacionBase`, `BajaBase`, `ReactivarBase`) ya lo hacen.
+  (`taller/servicios/auditoria.py`); las clases base (`AltaBase`, `ModificacionBase`, `BajaBase`, `ReactivarBase`) ya lo hacen.
 - 🧪 Solo el Dueño la ve (`view_auditoria`); no existen permisos para agregarla, cambiarla ni borrarla.
 
 ## 7. Seguridad, WhatsApp, Excel y app
@@ -146,9 +146,12 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ## 9. Arquitectura y código
 
-- Patrón MVC (Django lo llama MTV): reglas de negocio en `models.py`, decisiones en `views.py`,
-  validaciones de formularios en `forms.py`, presentación en `templates/`. Los templates no deciden nada.
-- Vistas basadas en clases que heredan de las bases de `views.py` (`ListadoBase`, `AltaBase`,
+- Patrón MVC (Django lo llama MTV), separado por capa **y** por módulo (ver `ARQUITECTURA.md`):
+  reglas de negocio en `taller/models/`, controladores en `taller/views/`, rutas en `taller/urls/`,
+  validaciones en `taller/forms/`, lógica compartida en `taller/servicios/`, presentación en
+  `taller/templates/taller/<módulo>/`. Los templates no deciden nada.
+- Los modelos y servicios nunca importan vistas. Las vistas no tienen reglas propias: llaman al modelo o al servicio.
+- Vistas basadas en clases que heredan de `taller/views/base.py` (`ListadoBase`, `AltaBase`,
   `ModificacionBase`, `BajaBase`, `ReactivarBase`).
 - Nombres en español, igual que el negocio (Venta, Cobrar, Bidón).
 - Plata con `Decimal`, nunca `float`. Se muestra con separador de miles (`floatformat:"2g"`).
@@ -167,6 +170,6 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ## 11. Tests
 
-- Cada regla nueva o bug corregido lleva su test en `taller/tests.py`.
+- Cada regla nueva o bug corregido lleva su test en `taller/tests/` (en el archivo de su tema).
 - Antes de subir: `python manage.py test` (121 tests). GitHub Actions los corre en un
   PostgreSQL temporal, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.

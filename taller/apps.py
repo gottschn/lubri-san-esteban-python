@@ -51,4 +51,4 @@ class TallerConfig(AppConfig):
         # post_migrate es una "señal": Django avisa cuando terminó de migrar.
         post_migrate.connect(actualizar_roles, sender=self)
         post_migrate.connect(permisos_postgres, sender=self)
-        from . import auditoria  # noqa: F401  registra las señales de login/logout
+        from .servicios import auditoria  # noqa: F401  registra las señales de login/logout

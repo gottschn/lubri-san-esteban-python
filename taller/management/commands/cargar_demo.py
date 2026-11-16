@@ -16,8 +16,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from taller.views import pesos
 from taller.models import Cliente, Compra, MovimientoStock, Pago, PrecioCliente, Producto, Proveedor, Venta, VentaItem
+from taller.servicios.formato import pesos
 
 from . import datos_excel as datos
 

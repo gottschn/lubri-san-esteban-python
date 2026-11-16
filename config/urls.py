@@ -4,7 +4,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from django.views.generic import TemplateView
 
-from taller.seguridad import LoginSeguroForm
+from taller.servicios.seguridad import LoginSeguroForm
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -16,6 +16,6 @@ urlpatterns = [
     path("manifest.webmanifest", TemplateView.as_view(template_name="pwa/manifest.webmanifest",
                                                       content_type="application/manifest+json"), name="manifest"),
     path("sw.js", TemplateView.as_view(template_name="pwa/sw.js", content_type="application/javascript"), name="sw"),
-    path("sin-conexion/", TemplateView.as_view(template_name="taller/offline.html"), name="offline"),
+    path("sin-conexion/", TemplateView.as_view(template_name="taller/publico/sin_conexion.html"), name="offline"),
     path("", include("taller.urls")),
 ]

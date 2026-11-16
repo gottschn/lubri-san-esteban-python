@@ -11,8 +11,18 @@ from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, User
 
-from .models import (Auditoria, Cliente, Compra, MovimientoStock, Pago, PrecioCliente, Producto, Proveedor, Venta,
-                     VentaItem)
+from .models import (
+    Auditoria,
+    Cliente,
+    Compra,
+    MovimientoStock,
+    Pago,
+    PrecioCliente,
+    Producto,
+    Proveedor,
+    Venta,
+    VentaItem,
+)
 
 admin.site.disable_action("delete_selected")
 

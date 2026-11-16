@@ -16,3 +16,4 @@ postgres/*_LOCAL.sql
 .DS_Store
 Thumbs.db
 *.log
+.ruff_cache/

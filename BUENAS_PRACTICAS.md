@@ -8,28 +8,30 @@ acá está el **cómo**.
 
 ## 1. Lo genérico que ya existe (usalo, no lo copies)
 
+La estructura de carpetas y las reglas de dependencia entre capas están en `ARQUITECTURA.md`.
+
 | Pieza | Dónde | Qué hace sola |
 |-------|-------|---------------|
-| `ListadoBase` | `views.py` | Login + permiso `view_`, paginado (15), buscador `?q=`, filtro de activos / `?bajas=1`, y `puede_crear/editar/borrar` para el template |
-| `AltaBase` / `ModificacionBase` | `views.py` | Formulario con permiso `add_` / `change_`, mensaje de éxito, template `form.html` |
-| `BajaBase` | `views.py` | Baja lógica con motivo; hooks `impedimento()` (bloquea) y `aviso()` (advierte) |
-| `ReactivarBase` | `views.py` | Reactivar por POST |
-| `AuditadoMixin` | `views.py` | Las altas y modificaciones quedan en la auditoría (cambiá `accion_auditoria` / `detalle_auditoria()`) |
-| `auditar()` | `auditoria.py` | Registrar cualquier otra acción: `auditar(self.request, "NUEVO_PAGO", "detalle")` |
+| `ListadoBase` | `views/base.py` | Login + permiso `view_`, paginado (15), buscador `?q=`, filtro de activos / `?bajas=1`, y `puede_crear/editar/borrar` para el template |
+| `AltaBase` / `ModificacionBase` | `views/base.py` | Formulario con permiso `add_` / `change_`, mensaje de éxito, template `comunes/form.html` |
+| `BajaBase` | `views/base.py` | Baja lógica con motivo; hooks `impedimento()` (bloquea) y `aviso()` (advierte) |
+| `ReactivarBase` | `views/base.py` | Reactivar por POST |
+| `AuditadoMixin` | `views/base.py` | Las altas y modificaciones quedan en la auditoría (cambiá `accion_auditoria` / `detalle_auditoria()`) |
+| `auditar()` | `servicios/auditoria.py` | Registrar cualquier otra acción: `auditar(self.request, "NUEVO_PAGO", "detalle")` |
 | `campo_fecha` | `ListadoBase` | Filtro por rango de fechas `?desde=&hasta=` con dos campos en la cabecera |
 | `columnas_excel` | `ListadoBase` | Botón "Excel": exporta todo lo filtrado. `[("Total", lambda v: Pesos(v.total)), ...]` |
-| `whatsapp.link(texto, telefono)` | `whatsapp.py` | Botón que abre WhatsApp con el mensaje armado |
-| `cuenta_corriente` | `cuenta_corriente.py` | `cuenta_de(cliente)`, `con_estado(ventas)`, `anotar_saldos(qs)`: deudas calculadas |
-| `BajaLogica` | `models.py` | Campos `activo`, `fecha_baja`, `baja_por`, `motivo_baja`; `.activos()`, `dar_de_baja()`, `reactivar()` |
-| `BootstrapMixin` | `forms.py` | Clases de Bootstrap en todos los campos |
-| `NombreUnicoMixin` | `forms.py` | Nombre único sin importar mayúsculas, avisa si está dado de baja |
-| `_listado_cabecera.html` | templates | Título, buscador, "Ver dados de baja", botón Nuevo |
-| `_paginacion.html` | templates | Anterior / N de M / Siguiente |
+| `whatsapp.link(texto, telefono)` | `servicios/whatsapp.py` | Botón que abre WhatsApp con el mensaje armado |
+| `cuenta_corriente` | `servicios/cuenta_corriente.py` | `cuenta_de(cliente)`, `con_estado(ventas)`, `anotar_saldos(qs)`: deudas calculadas |
+| `BajaLogica` | `models/base.py` | Campos `activo`, `fecha_baja`, `baja_por`, `motivo_baja`; `.activos()`, `dar_de_baja()`, `reactivar()` |
+| `BootstrapMixin` | `forms/base.py` | Clases de Bootstrap en todos los campos |
+| `NombreUnicoMixin` | `forms/base.py` | Nombre único sin importar mayúsculas, avisa si está dado de baja |
+| `parciales/listado_cabecera.html` | templates | Título, buscador, "Ver dados de baja", botón Nuevo |
+| `parciales/paginacion.html` | templates | Anterior / N de M / Siguiente |
 
 ### Receta: una grilla nueva con ABM completo
 
 ```python
-# models.py
+# taller/models/vehiculos.py  (y agregarlo en taller/models/__init__.py)
 class Vehiculo(BajaLogica):                       # baja lógica gratis
     patente = models.CharField(max_length=10, unique=True)
     cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name="vehiculos")
@@ -41,9 +43,10 @@ class Vehiculo(BajaLogica):                       # baja lógica gratis
     def __str__(self):
         return self.patente
 
-# views.py
+# taller/views/vehiculos.py
 class VehiculoList(ListadoBase):
     model = Vehiculo
+    template_name = "taller/vehiculos/lista.html"
     campos_busqueda = ["patente", "cliente__nombre"]   # se puede buscar a través de FK
 
     def get_queryset(self):
@@ -59,28 +62,32 @@ class VehiculoCreate(AltaBase):
 ```
 
 ```python
-# urls.py — mismo patrón de nombres que el resto
-path("vehiculos/", views.VehiculoList.as_view(), name="vehiculo_list"),
-path("vehiculos/nuevo/", views.VehiculoCreate.as_view(), name="vehiculo_create"),
-path("vehiculos/<int:pk>/editar/", views.VehiculoUpdate.as_view(), name="vehiculo_update"),
-path("vehiculos/<int:pk>/baja/", views.VehiculoBaja.as_view(), name="vehiculo_baja"),
-path("vehiculos/<int:pk>/reactivar/", views.VehiculoReactivar.as_view(), name="vehiculo_reactivar"),
+# taller/urls/vehiculos.py — y en taller/urls/__init__.py: path("vehiculos/", include("taller.urls.vehiculos"))
+from ..views import vehiculos as v
+
+urlpatterns = [
+    path("", v.VehiculoList.as_view(), name="vehiculo_list"),
+    path("nuevo/", v.VehiculoCreate.as_view(), name="vehiculo_create"),
+    path("<int:pk>/editar/", v.VehiculoUpdate.as_view(), name="vehiculo_update"),
+    path("<int:pk>/baja/", v.VehiculoBaja.as_view(), name="vehiculo_baja"),
+    path("<int:pk>/reactivar/", v.VehiculoReactivar.as_view(), name="vehiculo_reactivar"),
+]
 ```
 
-Template `taller/vehiculo_list.html` (Django lo busca por nombre): copiá `proveedor_list.html`
+Template `taller/vehiculos/lista.html` (y `template_name` en la vista): copiá `taller/proveedores/lista.html`
 y cambiá columnas. Después: `makemigrations`, `migrate` (el Dueño recibe los permisos solo),
 agregar al menú en `base.html`, registrar en `admin.py` con `SinBorrarAdmin`, y tests.
 
 ### Paginado y filtros genéricos
 
-`_paginacion.html` usa `{% querystring page=... %}` (Django 5.1+): conserva **todos** los parámetros
-de la URL y cambia solo la página. El buscador de `_listado_cabecera.html` también conserva los demás
+`parciales/paginacion.html` usa `{% querystring page=... %}` (Django 5.1+): conserva **todos** los parámetros
+de la URL y cambia solo la página. El buscador de `parciales/listado_cabecera.html` también conserva los demás
 filtros. Un filtro nuevo (`?desde=2026-01-01`) funciona en cualquier grilla sin tocar esos archivos.
 Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (`None` saca el parámetro).
 
 ---
 
-## 2. Modelos (`models.py`) — donde viven las reglas
+## 2. Modelos (`taller/models/`) — donde viven las reglas
 
 - Las reglas del negocio van en el **modelo** (métodos como `mover_stock`), no en la vista ni el template.
   La vista llama a `venta.anular(...)`, no hace los pasos ella.
@@ -103,7 +110,7 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
   con función de vuelta (`reverse_code`), como `0004_saldo_inicial_historial.py`.
 - Antes de subir: `python manage.py makemigrations --check` no tiene que detectar cambios.
 
-## 4. Vistas (`views.py`)
+## 4. Vistas (`taller/views/`)
 
 - Heredá de las bases de la sección 1. Una vista nueva sin `ConPermiso`/`AccesoMixin` es un agujero.
 - Toda acción que **cambia datos** va por **POST** (con `{% csrf_token %}`), nunca por un link GET.
@@ -114,7 +121,7 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
   `form.add_error(...)` o `messages.error(...)`, nunca una pantalla de error 500.
 - Redirecciones con `?next=` siempre validadas con `url_has_allowed_host_and_scheme`.
 
-## 5. Formularios (`forms.py`)
+## 5. Formularios (`taller/forms/`)
 
 - Validá en `clean_<campo>()` (un campo) o `clean()` (varios campos juntos).
 - Las listas desplegables muestran solo registros **activos**: `queryset=Cliente.objects.activos()`.
@@ -137,7 +144,7 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
 - Permisos por rol en `crear_roles.py`; permisos nuevos (`ver_reportes`) en `Meta.permissions`.
 - Nunca armar SQL concatenando texto del usuario; usar el ORM (o parámetros `%s`).
 
-## 8. Tests (`tests.py`)
+## 8. Tests (`taller/tests/`)
 
 - Cada regla nueva o bug corregido → un test. Nombre que lo explique:
   `test_pago_mayor_a_la_deuda_queda_a_cuenta`.
@@ -157,7 +164,7 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
 ## 10. Estilo de código
 
 - PEP 8 (4 espacios, `snake_case` para funciones, `PascalCase` para clases).
-- Formateador y linter: `pip install ruff` → `ruff check .` y `ruff format .`.
+- Linter: `pip install ruff` → `ruff check .` (la configuración está en `ruff.toml`; GitHub Actions lo corre).
 - Nombres en español como el negocio (`Venta`, `cobrar`, `motivo_baja`).
 - Los comentarios explican el **por qué** ("las compras anuladas no suman"), el código ya dice el qué.
 

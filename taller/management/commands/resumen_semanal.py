@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand, CommandError
 
-from taller.resumen import armar_resumen
+from taller.servicios.resumen import armar_resumen
 
 
 class Command(BaseCommand):

@@ -1,0 +1,10 @@
+# Configuración de ruff (linter y ordenador de imports): `ruff check .`
+line-length = 120
+extend-exclude = ["taller/migrations"]
+
+[lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]  # algunas líneas de templates/consultas largas se dejan así por legibilidad
+
+[lint.isort]
+known-first-party = ["taller", "config"]

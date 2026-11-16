@@ -1,0 +1,32 @@
+{% extends "taller/base.html" %}
+{# Registro de auditoría: solo lectura. Nadie puede editarlo ni borrarlo. #}
+{% block content %}
+{% include "taller/parciales/listado_cabecera.html" with titulo="Auditoría" %}
+<form method="get" class="d-flex flex-wrap gap-2 mb-3">
+  {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+  <select class="form-select w-auto" name="accion" aria-label="Filtrar por acción" onchange="this.form.submit()">
+    <option value="">Todas las acciones</option>
+    {% for clave, texto in acciones.items %}<option value="{{ clave }}"{% if clave == accion %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn btn-outline-secondary">Filtrar</button></noscript>
+</form>
+<div class="card table-responsive">
+  <table class="table table-sm table-hover align-middle mb-0">
+    <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Detalle</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for r in object_list %}
+      <tr>
+        <td class="text-nowrap">{{ r.fecha|date:"d/m/Y H:i" }}</td>
+        <td>{{ r.usuario.username|default:"-" }}</td>
+        <td class="text-nowrap"><span class="badge {% if 'ANULAR' in r.accion or r.accion == 'BAJA' or r.accion == 'LOGIN_FALLIDO' or r.accion == 'LIMITE_SUPERADO' or r.accion == 'USUARIO_BAJA' %}estado-deuda{% elif 'LOGIN' in r.accion or 'LOGOUT' in r.accion %}bg-light text-dark{% else %}estado-pagada{% endif %}">{{ r.accion_texto }}</span></td>
+        <td class="small">{{ r.detalle }}</td>
+        <td class="small text-muted">{{ r.ip|default:"-" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="text-center text-muted py-4">Sin registros.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "taller/parciales/paginacion.html" %}
+{% endblock %}

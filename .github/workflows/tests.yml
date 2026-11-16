@@ -39,6 +39,8 @@ jobs:
         run: |
           sed -e "s/CAMBIAR_CLAVE_ADMIN/$DB_ADMIN_PASSWORD/; s/CAMBIAR_CLAVE_APP/$DB_PASSWORD/" postgres/crear_base.sql \
             | psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1
+      - name: Revisar estilo e imports (ruff)
+        run: pip install ruff && ruff check .
       - name: Revisar que no falten migraciones
         run: python manage.py makemigrations --check --dry-run
       - name: Correr los tests (como lubri_admin)

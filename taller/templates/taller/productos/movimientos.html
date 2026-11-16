@@ -1,0 +1,31 @@
+{% extends "taller/base.html" %}
+{# Historial de stock (kardex): cada movimiento con su motivo y el stock que quedó #}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+  <h1 class="h3 m-0">Movimientos · {{ producto.nombre }}</h1>
+  <a class="btn btn-outline-secondary" href="{% url 'producto_list' %}">← Productos</a>
+</div>
+<p class="text-muted mb-3">Stock actual: <strong>{{ producto.stock }}</strong>
+  {% if variantes %} · Incluye lo vendido como {% for v in variantes %}{{ v.nombre }}{% if not forloop.last %} y {% endif %}{% endfor %}{% endif %}</p>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Usuario</th><th class="text-end">Cantidad</th><th class="text-end">Stock</th></tr></thead>
+    <tbody>
+    {% for m in object_list %}
+      <tr>
+        <td class="text-nowrap">{{ m.fecha|date:"d/m/Y H:i" }}</td>
+        <td><span class="badge {% if m.cantidad > 0 %}estado-pagada{% else %}estado-deuda{% endif %}">{{ m.get_tipo_display }}</span></td>
+        <td class="small">{{ m.detalle }}
+          {% if m.venta %} · <a href="{% url 'venta_remito' m.venta_id %}">ver venta</a>{% endif %}</td>
+        <td class="small">{{ m.usuario.username|default:"-" }}</td>
+        <td class="text-end fw-semibold" style="color:{% if m.cantidad > 0 %}#12805c{% else %}#a8261b{% endif %}">{% if m.cantidad > 0 %}+{% endif %}{{ m.cantidad }}</td>
+        <td class="text-end">{{ m.stock_resultante }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="text-center text-muted py-4">Sin movimientos.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "taller/parciales/paginacion.html" %}
+{% endblock %}

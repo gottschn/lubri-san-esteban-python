@@ -86,7 +86,7 @@ en cada push, con un PostgreSQL temporal creado con el mismo
 
 ## Reglas del sistema
 
-Las reglas que todo cambio tiene que respetar (nada se borra, stock con historial, validaciones,
+La arquitectura está explicada en [`ARQUITECTURA.md`](ARQUITECTURA.md). Las reglas que todo cambio tiene que respetar (nada se borra, stock con historial, validaciones,
 roles, secretos) están en [`BASES_DEL_SISTEMA.md`](BASES_DEL_SISTEMA.md). `CLAUDE.md` es el resumen
 para asistentes de IA.
 
@@ -96,40 +96,18 @@ para asistentes de IA.
 python manage.py test
 ```
 
-121 pruebas en `taller/tests.py` (sobre PostgreSQL), incluida una que verifica que la carga del Excel da
+121 pruebas en `taller/tests/`, separadas por tema (sobre PostgreSQL), incluida una que verifica que la carga del Excel da
 los mismos totales: 824 bidones en stock, $ 1.322.500 entregado, $ 172.000 de deuda,
 $ 936.084 comprado y $ 214.416 en caja.
 
 ## Arquitectura: MVC en Django (MTV)
 
-| MVC         | Django   | Archivo(s)                           |
-|-------------|----------|--------------------------------------|
-| Modelo      | Model    | `taller/models.py`                   |
-| Vista       | Template | `taller/templates/`                  |
-| Controlador | View     | `taller/views.py` + `taller/urls.py` |
+| MVC         | Django   | Carpeta                                 |
+|-------------|----------|-----------------------------------------|
+| Modelo      | Model    | `taller/models/`                        |
+| Vista       | Template | `taller/templates/taller/`              |
+| Controlador | View     | `taller/views/` + rutas en `taller/urls/` |
 
-```
-lubricentro/
-├── manage.py
-├── config/                 settings.py, urls.py
-└── taller/
-    ├── models.py           MODELO: Cliente, Proveedor, Producto, Compra, Venta, VentaItem,
-    │                       Pago, MovimientoStock, Auditoria
-    ├── cuenta_corriente.py cálculo de deudas y estado de pago (FIFO, sin datos guardados)
-    ├── auditoria.py        registro de auditoría y señales de login/logout
-    ├── seguridad.py        bloqueo de login por intentos fallidos
-    ├── whatsapp.py         links de WhatsApp y link firmado de solo lectura
-    ├── excel.py            exportación a Excel (openpyxl)
-    ├── resumen.py          resumen semanal (Panel y comando)
-    ├── templates/pwa/      manifest y service worker (app instalable)
-    ├── views.py            CONTROLADOR: ABM, ventas, pagos, usuarios, reportes, permisos
-    ├── urls.py             rutas
-    ├── forms.py            formularios y validaciones
-    ├── tests.py            pruebas automáticas
-    ├── management/commands/
-    │   ├── crear_roles.py  grupos Dueño y Empleado
-    │   ├── cargar_demo.py  usuarios + datos del Excel
-    │   └── datos_excel.py  los datos del Excel, en Python
-    ├── static/taller/logo.svg
-    └── templates/          VISTA
-```
+Además: `taller/forms/` (validaciones) y `taller/servicios/` (deudas, auditoría, WhatsApp, Excel).
+Cada capa está separada en un archivo por módulo (clientes, ventas, pagos, ...).
+Todo el detalle, con el recorrido de un pedido y la estructura completa, en [`ARQUITECTURA.md`](ARQUITECTURA.md).
