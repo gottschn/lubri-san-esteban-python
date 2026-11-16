@@ -1,0 +1,33 @@
+{% extends "taller/base.html" %}
+{% block content %}
+{% url 'compra_create' as url_nuevo %}
+{% include "taller/_listado_cabecera.html" with titulo="Compras" texto_nuevo="+ Nueva compra" %}
+<div class="filtros d-flex gap-2 mb-3">
+  <a class="btn btn-sm {% if not estado %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?q={{ q|urlencode }}">Todas</a>
+  <a class="btn btn-sm {% if estado == 'anuladas' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?estado=anuladas&q={{ q|urlencode }}">Anuladas</a>
+</div>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Fecha</th><th>Proveedor</th><th>Producto</th><th class="text-end">Cantidad</th><th class="text-end">Precio c/u</th><th class="text-end">Total</th><th></th></tr></thead>
+    <tbody>
+    {% for c in object_list %}
+      <tr{% if c.anulada %} class="text-muted" style="text-decoration:line-through;text-decoration-color:#bbb"{% endif %}>
+        <td>{{ c.fecha|date:"d/m/Y" }}{% if c.anulada %}<br><span class="badge bg-secondary" style="text-decoration:none" title="{{ c.motivo_anulacion }}">Anulada {{ c.anulada_el|date:"d/m" }}</span>{% endif %}</td>
+        <td>{{ c.proveedor }}</td>
+        <td>{{ c.producto.nombre }}</td>
+        <td class="text-end">{{ c.cantidad }}</td>
+        <td class="text-end">$ {{ c.precio_unitario }}</td>
+        <td class="text-end fw-semibold">$ {{ c.total }}</td>
+        <td class="text-end text-nowrap">
+          {% if puede_editar and not c.anulada %}<a class="btn btn-sm btn-outline-primary" href="{% url 'compra_update' c.pk %}">Editar</a>{% endif %}
+          {% if puede_borrar and not c.anulada %}<a class="btn btn-sm btn-outline-danger" href="{% url 'compra_anular' c.pk %}">Anular</a>{% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="text-center text-muted py-4">No hay compras.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "taller/_paginacion.html" %}
+{% endblock %}

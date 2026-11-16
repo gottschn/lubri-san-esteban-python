@@ -1,0 +1,38 @@
+{% extends "taller/base.html" %}
+{% block content %}
+{% url 'venta_create' as url_nuevo %}
+{% include "taller/_listado_cabecera.html" with titulo="Ventas" texto_nuevo="+ Nueva venta" %}
+
+<div class="filtros d-flex gap-2 mb-3">
+  <a class="btn btn-sm {% if not estado %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?q={{ q|urlencode }}">Todas</a>
+  <a class="btn btn-sm {% if estado == 'deuda' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?estado=deuda&q={{ q|urlencode }}">En deuda</a>
+  <a class="btn btn-sm {% if estado == 'pagadas' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?estado=pagadas&q={{ q|urlencode }}">Pagadas</a>
+  <a class="btn btn-sm {% if estado == 'anuladas' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?estado=anuladas&q={{ q|urlencode }}">Anuladas</a>
+</div>
+
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>N°</th><th>Entrega</th><th>Cliente</th><th>Detalle</th><th class="text-end">Total</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    {% for v in object_list %}
+      <tr{% if v.anulada %} class="text-muted" style="text-decoration:line-through;text-decoration-color:#bbb"{% endif %}>
+        <td class="text-muted">#{{ v.pk|stringformat:"d" }}</td>
+        <td>{{ v.fecha|date:"d/m/Y" }}</td>
+        <td><a class="text-decoration-none" href="{% url 'cliente_detalle' v.cliente_id %}">{{ v.cliente }}</a></td>
+        <td>{% for i in v.items.all %}<span class="chip chip-{{ i.producto.codigo }} me-1">{{ i.cantidad }} {{ i.producto.codigo|default:i.producto.nombre }}</span>{% endfor %}</td>
+        <td class="text-end fw-semibold">$ {{ v.total|floatformat:"2g" }}</td>
+        <td style="text-decoration:none">{% if v.anulada %}<span class="badge bg-secondary" title="{{ v.motivo_anulacion }}">Anulada {{ v.anulada_el|date:"d/m" }}</span>{% elif v.pagada %}<span class="badge estado-pagada">Pagada {{ v.fecha_pago|date:"d/m" }}</span>{% else %}<span class="badge estado-deuda">Deuda</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+          {% if not v.pagada and not v.anulada and puede_editar %}<a class="btn btn-sm btn-primario" href="{% url 'venta_cobrar' v.pk %}">Cobrar</a>{% endif %}
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'venta_remito' v.pk %}">Remito</a>
+          {% if puede_borrar and not v.anulada %}<a class="btn btn-sm btn-outline-danger" href="{% url 'venta_anular' v.pk %}">Anular</a>{% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="text-center text-muted py-4">No hay ventas.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "taller/_paginacion.html" %}
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "taller/base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="card p-4">
+      <h1 class="h4 mb-3 form-head">Registrar cobro</h1>
+      <p class="mb-1"><strong>{{ venta.cliente }}</strong> · entrega del {{ venta.fecha|date:"d/m/Y" }}</p>
+      <p class="mb-3">{% for i in venta.items.all %}<span class="chip chip-{{ i.producto.codigo }} me-1">{{ i.cantidad }} {{ i.producto.codigo|default:i.producto.nombre }}</span>{% endfor %}</p>
+      <div class="p-3 rounded mb-3" style="background:#fff3dc">
+        <div class="text-muted small">Importe a cobrar</div>
+        <div class="stat-num">$ {{ venta.total|floatformat:"2g" }}</div>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="volver" value="{{ volver }}">
+        <div class="mb-3" style="max-width:240px">
+          <label class="form-label" for="{{ form.fecha_pago.id_for_label }}">{{ form.fecha_pago.label }}</label>
+          {{ form.fecha_pago }}
+          {% for e in form.fecha_pago.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        <button class="btn btn-primario">Confirmar cobro</button>
+        <a class="btn btn-link" href="{{ volver }}">Cancelar</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

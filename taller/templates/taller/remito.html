@@ -1,0 +1,66 @@
+{% extends "taller/base.html" %}
+{% load static %}
+{# Remito imprimible. Al imprimir se ocultan la barra y los botones. #}
+{% block title %}Remito N° {{ object.pk }} · San Esteban{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-center gap-2 mb-3 no-print">
+  <button class="btn btn-primario" onclick="window.print()">Imprimir</button>
+  <a class="btn btn-outline-secondary" href="{% url 'venta_list' %}">Volver</a>
+</div>
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card p-4 p-md-5">
+      <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-4" style="border-color:var(--se-amber)!important;border-width:3px!important">
+        <div class="d-flex align-items-center gap-3">
+          <img src="{% static 'taller/logo.svg' %}" alt="" width="64" height="64">
+          <div>
+            <div class="h3 m-0">San Esteban</div>
+            <div class="text-muted small" style="letter-spacing:.2em">LUBRICENTRO</div>
+          </div>
+        </div>
+        <div class="text-end">
+          <div class="fw-semibold">Remito de entrega</div>
+          <div class="h4 m-0">N° {{ object.pk|stringformat:"06d" }}</div>
+          <div class="text-muted small">{{ fecha_local|date:"d/m/Y H:i" }}</div>
+        </div>
+      </div>
+
+      <div class="row mb-4 g-3">
+        <div class="col-sm-6">
+          <div class="text-muted small">Cliente</div>
+          <div class="fw-semibold">{{ object.cliente }}</div>
+          {% if object.cliente.direccion %}<div class="small">{{ object.cliente.direccion }}</div>{% endif %}
+          {% if object.cliente.telefono %}<div class="small">Tel. {{ object.cliente.telefono }}</div>{% endif %}
+        </div>
+        <div class="col-sm-3">
+          <div class="text-muted small">Estado</div>
+          {% if object.anulada %}<span class="badge bg-secondary">ANULADA el {{ object.anulada_el|date:"d/m/Y" }}</span>
+          <div class="small text-muted mt-1">{{ object.motivo_anulacion }}</div>
+          {% elif object.pagada %}<span class="badge estado-pagada">Pagado el {{ object.fecha_pago|date:"d/m/Y" }}</span>{% else %}<span class="badge estado-deuda">Pendiente de pago</span>{% endif %}
+        </div>
+        <div class="col-sm-3">
+          <div class="text-muted small">Atendió</div>
+          <div>{{ object.vendedor.username|default:"-" }}</div>
+        </div>
+      </div>
+
+      <table class="table">
+        <thead><tr><th>Detalle</th><th class="text-end">Cant.</th><th class="text-end">Precio</th><th class="text-end">Subtotal</th></tr></thead>
+        <tbody>
+        {% for i in items %}
+          <tr><td>{{ i.producto.nombre }}</td><td class="text-end">{{ i.cantidad }}</td><td class="text-end">$ {{ i.precio_unitario }}</td><td class="text-end">$ {{ i.subtotal|floatformat:"2g" }}</td></tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr><td colspan="3" class="text-end fw-semibold border-0 pt-3">TOTAL</td>
+          <td class="text-end border-0 pt-3"><span class="h4">$ {{ object.total|floatformat:"2g" }}</span></td></tr></tfoot>
+      </table>
+
+      <div class="row mt-5 small text-muted">
+        <div class="col-6 text-center"><div class="border-top pt-2 mx-4">Firma y aclaración del cliente</div></div>
+        <div class="col-6 text-center"><div class="border-top pt-2 mx-4">San Esteban</div></div>
+      </div>
+      <p class="small text-muted mt-4 mb-0 text-center">Documento no válido como factura · ¡Gracias por elegirnos!</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

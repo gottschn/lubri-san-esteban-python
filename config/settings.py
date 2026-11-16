@@ -1,0 +1,127 @@
+"""
+Configuración del proyecto.
+Este archivo NO tiene lógica de negocio: solo le dice a Django qué apps usar,
+dónde está la base de datos, el idioma, etc.
+
+Los datos secretos o que cambian según la máquina (clave secreta, modo debug,
+base de datos) se leen de VARIABLES DE ENTORNO, no se escriben en el código.
+Para no tener que cargarlas a mano, se pueden poner en un archivo `.env`
+(ver `.env.example`). El `.env` NO se sube a GitHub.
+"""
+import os
+import sys
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def cargar_env(ruta):
+    """Lee un archivo .env con líneas CLAVE=valor y las pone como variables de entorno.
+    Las que ya estén definidas en el sistema tienen prioridad (setdefault)."""
+    if not ruta.exists():
+        return
+    for linea in ruta.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if linea and not linea.startswith("#") and "=" in linea:
+            clave, valor = linea.split("=", 1)
+            os.environ.setdefault(clave.strip(), valor.strip().strip('"').strip("'"))
+
+
+cargar_env(BASE_DIR / ".env")
+
+# Si no hay variable, se usan valores de desarrollo (sirven para la PC propia y los tests).
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-solo-para-desarrollo")
+DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+
+if not DEBUG and SECRET_KEY.startswith("django-insecure"):
+    raise RuntimeError("Con DJANGO_DEBUG=0 hay que definir DJANGO_SECRET_KEY (ver .env.example).")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",          # usuarios y login
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",      # mantiene la sesión iniciada
+    "django.contrib.messages",      # mensajes tipo "Cliente guardado"
+    "django.contrib.staticfiles",
+    "taller",                       # nuestra app
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,  # busca templates dentro de cada app (taller/templates)
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+# Base de datos: si está definida DB_NAME se usa PostgreSQL; si no, SQLite (un archivo,
+# no hay que instalar nada). Así el proyecto corre igual en una PC sin PostgreSQL.
+#
+# En PostgreSQL hay DOS usuarios:
+#   DB_USER        -> el que usa la app día a día. NO tiene permiso DELETE: la base misma
+#                     rechaza cualquier borrado (todas las bajas son lógicas).
+#   DB_ADMIN_USER  -> dueño de la base. Solo se usa para los comandos que cambian la
+#                     estructura (migrate) o crean una base temporal (test).
+COMANDOS_DE_ADMINISTRADOR = {"migrate", "makemigrations", "test", "showmigrations", "sqlmigrate"}
+COMANDO = sys.argv[1] if len(sys.argv) > 1 else ""
+DB_USUARIO_APP = os.environ.get("DB_USER", "")
+
+if os.environ.get("DB_NAME"):
+    usar_admin = COMANDO in COMANDOS_DE_ADMINISTRADOR and os.environ.get("DB_ADMIN_USER")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",   # requiere psycopg (está en requirements.txt)
+            "NAME": os.environ["DB_NAME"],
+            "USER": os.environ["DB_ADMIN_USER"] if usar_admin else DB_USUARIO_APP,
+            "PASSWORD": os.environ.get("DB_ADMIN_PASSWORD" if usar_admin else "DB_PASSWORD", ""),
+            "HOST": os.environ.get("DB_HOST", "localhost"),
+            "PORT": os.environ.get("DB_PORT", "5432"),
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+]
+
+LANGUAGE_CODE = "es-ar"
+TIME_ZONE = "America/Argentina/Buenos_Aires"
+USE_I18N = True
+USE_TZ = True
+USE_THOUSAND_SEPARATOR = True  # $ 1.322.500,00
+
+STATIC_URL = "static/"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Login
+LOGIN_URL = "login"                 # a dónde manda si no estás logueado
+LOGIN_REDIRECT_URL = "inicio"       # a dónde va después de loguearse
+LOGOUT_REDIRECT_URL = "login"

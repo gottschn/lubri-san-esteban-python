@@ -1,0 +1,62 @@
+{% extends "taller/base.html" %}
+{% load static %}
+{% block title %}Ingresar · Lubricentro San Esteban{% endblock %}
+{% block main_class %}p-0{% endblock %}
+{% block content %}
+<style>
+  .login-wrap { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
+  .login-hero { background: var(--se-navy); color: #fff; padding: 3rem; display: flex; flex-direction: column;
+                justify-content: center; align-items: flex-start; position: relative; overflow: hidden;
+                border-right: 6px solid var(--se-amber); }
+  .login-hero::after { content: ""; position: absolute; right: -120px; bottom: -120px; width: 380px; height: 380px;
+                       border-radius: 50%; border: 40px solid rgba(245,165,36,.08); }
+  .login-hero img { width: 120px; margin-bottom: 1.5rem; }
+  .login-hero h1 { font-size: 3.4rem; line-height: .95; margin: 0; }
+  .login-hero .sub { color: var(--se-amber); letter-spacing: .3em; font-weight: 600; font-size: .8rem; margin: .5rem 0 1.5rem; }
+  .login-hero ul { list-style: none; padding: 0; margin: 0; color: rgba(255,255,255,.75); }
+  .login-hero li { padding: .25rem 0; }
+  .login-hero li::before { content: "●"; color: var(--se-amber); margin-right: .6rem; font-size: .7rem; }
+  .login-form { display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
+  @media (max-width: 767px) {
+    .login-wrap { grid-template-columns: 1fr; }
+    .login-hero { padding: 2rem 1.5rem; border-right: 0; border-bottom: 6px solid var(--se-amber); }
+    .login-hero img { width: 72px; margin-bottom: 1rem; }
+    .login-hero h1 { font-size: 2.4rem; }
+    .login-hero ul { display: none; }
+  }
+</style>
+<div class="login-wrap">
+  <section class="login-hero">
+    <img src="{% static 'taller/logo.svg' %}" alt="Logo San Esteban">
+    <h1>San Esteban</h1>
+    <div class="sub">LUBRICENTRO</div>
+    <ul>
+      <li>Venta de bidones a lubricentros</li>
+      <li>Cobros y deudas por cliente</li>
+      <li>Compras y control de stock</li>
+    </ul>
+  </section>
+  <section class="login-form">
+    <div style="width:100%;max-width:360px">
+      <h2 class="h3 mb-1">Ingresar</h2>
+      <p class="text-muted mb-4">Usá tu usuario del sistema.</p>
+      {% if form.errors %}
+        <div class="alert alert-danger py-2 small">Usuario o contraseña incorrectos.</div>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label" for="id_username">Usuario</label>
+          <input class="form-control" type="text" name="username" id="id_username" autofocus required>
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="id_password">Contraseña</label>
+          <input class="form-control" type="password" name="password" id="id_password" required>
+        </div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn btn-primario w-100 py-2">Ingresar</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

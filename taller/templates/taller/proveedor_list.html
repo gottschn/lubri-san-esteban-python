@@ -1,0 +1,28 @@
+{% extends "taller/base.html" %}
+{% block content %}
+{% url 'proveedor_create' as url_nuevo %}
+{% include "taller/_listado_cabecera.html" with titulo="Proveedores" %}
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Proveedor</th><th>Teléfono</th><th>Observaciones</th><th class="text-end">Compras</th><th class="text-end">Total comprado</th><th></th></tr></thead>
+    <tbody>
+    {% for p in object_list %}
+      <tr>
+        <td><span class="fw-semibold">{{ p.nombre }}</span>{% if not p.activo %}<div class="small text-muted">Baja {{ p.fecha_baja|date:"d/m/Y" }}{% if p.baja_por %} por {{ p.baja_por.username }}{% endif %}: {{ p.motivo_baja }}</div>{% endif %}</td>
+        <td>{{ p.telefono|default:"-" }}</td>
+        <td class="small text-muted">{{ p.observaciones|default:"-" }}</td>
+        <td class="text-end">{{ p.cant_compras }}</td>
+        <td class="text-end">$ {{ p.total_comprado|default:0|floatformat:"2g" }}</td>
+        <td class="text-end text-nowrap">
+          {% if puede_editar and not ver_bajas %}<a class="btn btn-sm btn-outline-primary" href="{% url 'proveedor_update' p.pk %}">Editar</a>{% endif %}
+          {% if puede_borrar %}{% if ver_bajas %}<form method="post" action="{% url 'proveedor_reactivar' p.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Reactivar</button></form>{% else %}<a class="btn btn-sm btn-outline-danger" href="{% url 'proveedor_baja' p.pk %}">Dar de baja</a>{% endif %}{% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="text-center text-muted py-4">No hay proveedores.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "taller/_paginacion.html" %}
+{% endblock %}

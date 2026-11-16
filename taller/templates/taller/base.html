@@ -1,0 +1,150 @@
+{% load static %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Lubricentro San Esteban{% endblock %}</title>
+  <link rel="icon" href="{% static 'taller/logo.svg' %}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    /* ---- Identidad San Esteban: azul petróleo + dorado aceite ---- */
+    :root {
+      --se-navy: #0f2a44;        /* azul petróleo (color principal) */
+      --se-navy-2: #18406a;
+      --se-amber: #f5a524;       /* dorado aceite (acento) */
+      --se-amber-dark: #dc8d0b;
+      --se-bg: #f2f4f7;
+      --se-surface: #ffffff;
+      --se-text: #172033;
+      --se-muted: #667085;
+      --se-border: #e3e7ee;
+    }
+    body { background: var(--se-bg); color: var(--se-text);
+           font-family: "Inter", system-ui, sans-serif; font-size: .95rem; }
+    h1, h2, .h3, .h4, .h5, .titulo {
+      font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+      font-weight: 700; letter-spacing: .01em; text-transform: uppercase; }
+    .text-muted { color: var(--se-muted) !important; }
+
+    /* Barra superior */
+    .navbar { background: var(--se-navy); border-bottom: 4px solid var(--se-amber); }
+    .brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; }
+    .brand img { width: 40px; height: 40px; }
+    .brand-name { font-family: "Barlow Condensed", sans-serif; font-weight: 700; color: #fff;
+                  font-size: 1.35rem; line-height: 1; text-transform: uppercase; letter-spacing: .02em; }
+    .brand-sub { display: block; font-family: "Inter", sans-serif; font-size: .62rem; font-weight: 600;
+                 color: var(--se-amber); letter-spacing: .25em; text-transform: uppercase; margin-top: 2px; }
+    .navbar .nav-link { color: rgba(255,255,255,.72); font-weight: 500; border-radius: 8px; padding: .45rem .8rem !important; }
+    .navbar .nav-link:hover { color: #fff; }
+    .navbar .nav-link.active { color: var(--se-navy); background: var(--se-amber); }
+    .navbar-text { color: rgba(255,255,255,.7) !important; }
+
+    /* Tarjetas */
+    .card { background: var(--se-surface); border: 1px solid var(--se-border); border-radius: 14px;
+            box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+    .stat { display: flex; flex-direction: row; align-items: center; gap: 1rem; }
+    .stat-icon { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; }
+    .stat-icon svg { width: 26px; height: 26px; }
+    .stat-num { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: clamp(1.4rem, 2.1vw, 2rem);
+                line-height: 1.1; white-space: nowrap; }
+    .ic-amber { background: #fff3dc; color: var(--se-amber-dark); }
+    .ic-navy  { background: #e4ecf6; color: var(--se-navy-2); }
+    .ic-green { background: #e3f5ec; color: #12805c; }
+
+    /* Tablas */
+    .table { --bs-table-bg: transparent; margin-bottom: 0; }
+    .table thead th { background: var(--se-navy); color: #fff; font-weight: 500; font-size: .78rem;
+                      text-transform: uppercase; letter-spacing: .05em; border: 0; padding: .8rem .75rem; }
+    .table td { border-color: var(--se-border); padding: .7rem .75rem; }
+    .table-hover tbody tr:hover > * { background: #fff9ec; }
+    .card.table-responsive { overflow: hidden; }
+    .patente { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; font-size: .85rem;
+               background: #fff; border: 1.5px solid var(--se-navy); border-radius: 5px; padding: .1rem .45rem;
+               border-top: 5px solid var(--se-navy-2); }
+
+    /* Botones */
+    .btn { border-radius: 9px; font-weight: 600; }
+    .btn-primario { background: var(--se-amber); border-color: var(--se-amber); color: var(--se-navy); }
+    .btn-primario:hover { background: var(--se-amber-dark); border-color: var(--se-amber-dark); color: var(--se-navy); }
+    .btn-outline-primary { color: var(--se-navy-2); border-color: #c9d6e6; }
+    .btn-outline-primary:hover { background: var(--se-navy-2); border-color: var(--se-navy-2); color: #fff; }
+    .btn-outline-secondary { color: var(--se-text); border-color: var(--se-border); background: #fff; }
+    .btn-outline-secondary:hover { background: #f4f6f9; color: var(--se-text); border-color: var(--se-border); }
+    .btn-outline-danger { border-color: #f3c7c3; }
+    .btn-salir { color: #fff; border: 1px solid rgba(255,255,255,.3); }
+    .btn-salir:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .btn-link { color: var(--se-muted); text-decoration: none; font-weight: 500; }
+    .btn-link:hover { color: var(--se-text); }
+
+    /* Formularios */
+    .form-control, .form-select { border-color: #d5dbe4; border-radius: 9px; padding: .55rem .75rem; }
+    .form-control:focus, .form-select:focus { border-color: var(--se-amber); box-shadow: 0 0 0 3px rgba(245,165,36,.2); }
+    .form-label { font-weight: 600; font-size: .85rem; }
+    .form-head { border-left: 5px solid var(--se-amber); padding-left: .75rem; }
+
+    .alert-ok { background: #e3f5ec; border: 1px solid #b6e3cd; color: #0b5c41; border-radius: 10px; }
+    .page-link { color: var(--se-navy); }
+    .badge { font-weight: 600; }
+    .chip { display: inline-block; font-weight: 600; font-size: .78rem; border-radius: 6px; padding: .1rem .45rem;
+            background: #e4ecf6; color: var(--se-navy-2); }
+    .chip-bc { background: #fff3dc; color: #8a5300; }
+    .chip-ba { background: #e0f2fe; color: #075985; }
+    .estado-pagada { background: #e3f5ec; color: #0b5c41; }
+    .estado-deuda { background: #fdecea; color: #a8261b; }
+    .filtros .btn { border-radius: 999px; }
+    @media print { .navbar, .no-print, .alert { display: none !important; } body { background: #fff; }
+                   .card { border: 0; box-shadow: none; } }
+  </style>
+</head>
+<body>
+{% if user.is_authenticated %}
+<nav class="navbar navbar-expand-md navbar-dark mb-4 py-2">
+  <div class="container">
+    <a class="brand me-4" href="{% url 'inicio' %}">
+      <img src="{% static 'taller/logo.svg' %}" alt="">
+      <span class="brand-name">San Esteban<span class="brand-sub">Lubricentro</span></span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="menu">
+      {% with url=request.resolver_match.url_name %}
+      <ul class="navbar-nav me-auto gap-1">
+        <li class="nav-item"><a class="nav-link {% if url == 'inicio' %}active{% endif %}" href="{% url 'inicio' %}">Panel</a></li>
+        <li class="nav-item"><a class="nav-link {% if 'venta' in url %}active{% endif %}" href="{% url 'venta_list' %}">Ventas</a></li>
+        <li class="nav-item"><a class="nav-link {% if 'cliente' in url %}active{% endif %}" href="{% url 'cliente_list' %}">Clientes</a></li>
+        {% if perms.taller.view_compra %}
+        <li class="nav-item"><a class="nav-link {% if 'compra' in url %}active{% endif %}" href="{% url 'compra_list' %}">Compras</a></li>
+        <li class="nav-item"><a class="nav-link {% if 'proveedor' in url %}active{% endif %}" href="{% url 'proveedor_list' %}">Proveedores</a></li>
+        {% endif %}
+        <li class="nav-item"><a class="nav-link {% if 'producto' in url %}active{% endif %}" href="{% url 'producto_list' %}">Productos</a></li>
+        {% if perms.taller.ver_reportes %}
+        <li class="nav-item"><a class="nav-link {% if url == 'reportes' %}active{% endif %}" href="{% url 'reportes' %}">Reportes</a></li>
+        {% endif %}
+      </ul>
+      {% endwith %}
+      <span class="navbar-text me-3">{{ user.username }}{% if user.groups.first %} · {{ user.groups.first.name }}{% elif user.is_superuser %} · Admin{% endif %}</span>
+      {# En Django 5 el logout tiene que ser POST, por eso es un formulario #}
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="btn btn-salir btn-sm">Salir</button>
+      </form>
+    </div>
+  </div>
+</nav>
+{% endif %}
+
+<main class="{% block main_class %}container pb-5{% endblock %}">
+  {% for m in messages %}
+    <div class="alert {% if m.tags == 'error' %}alert-danger{% else %}alert-ok{% endif %} alert-dismissible fade show">{{ m }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

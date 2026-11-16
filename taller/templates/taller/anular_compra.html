@@ -1,0 +1,28 @@
+{% extends "taller/base.html" %}
+{# Anular compra: no se borra, se marca con motivo y se descuenta su stock #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="card p-4">
+      <h1 class="h4 mb-3 form-head">Anular compra</h1>
+      <p class="mb-1"><strong>{{ compra.proveedor }}</strong> · {{ compra.fecha|date:"d/m/Y" }}</p>
+      <p class="mb-3">{{ compra.cantidad }} × {{ compra.producto.nombre }} · <strong>$ {{ compra.total }}</strong></p>
+      <div class="alert alert-warning small">
+        La compra no se borra: queda marcada como anulada, con tu usuario y el motivo.
+        Sus {{ compra.cantidad }} unidades se descuentan del stock y deja de sumar en lo comprado.
+        Si parte de esas unidades ya se vendió, no se va a poder anular.
+      </div>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ form.motivo.id_for_label }}">{{ form.motivo.label }}</label>
+          {{ form.motivo }}
+          {% for e in form.motivo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        <button class="btn btn-danger">Anular compra</button>
+        <a class="btn btn-link" href="{% url 'compra_list' %}">Cancelar</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

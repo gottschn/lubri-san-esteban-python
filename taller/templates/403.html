@@ -1,0 +1,15 @@
+{% extends "taller/base.html" %}
+{# Se muestra cuando un usuario logueado entra a algo que su rol no permite #}
+{% block title %}Sin permiso · San Esteban{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+  <div class="col-md-6 text-center">
+    <div class="card p-5">
+      <div class="stat-num mb-2" style="color:var(--se-amber-dark)">403</div>
+      <h1 class="h4">No tenés permiso para esta acción</h1>
+      <p class="text-muted">Tu usuario no tiene acceso a esta parte del sistema. Consultá con el dueño.</p>
+      <a class="btn btn-primario mx-auto" href="{% url 'inicio' %}">Volver al panel</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

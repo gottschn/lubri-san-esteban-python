@@ -1,0 +1,29 @@
+{% extends "taller/base.html" %}
+{# Anular no borra: pide un motivo y deja la venta marcada #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="card p-4">
+      <h1 class="h4 mb-3 form-head">Anular venta #{{ venta.pk|stringformat:"d" }}</h1>
+      <p class="mb-1"><strong>{{ venta.cliente }}</strong> · entrega del {{ venta.fecha|date:"d/m/Y" }}</p>
+      <p class="mb-3">{% for i in venta.items.all %}<span class="chip chip-{{ i.producto.codigo }} me-1">{{ i.cantidad }} {{ i.producto.codigo|default:i.producto.nombre }}</span>{% endfor %}
+        · <strong>$ {{ venta.total|floatformat:"2g" }}</strong></p>
+      <div class="alert alert-warning small">
+        La venta no se borra: queda en el historial marcada como anulada, con tu usuario y el motivo.
+        Los bidones vuelven al stock y deja de contar en deudas y reportes.
+        {% if venta.pagada %}<br><strong>Ojo:</strong> esta venta ya estaba cobrada; si corresponde, devolvé el dinero al cliente.{% endif %}
+      </div>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ form.motivo.id_for_label }}">{{ form.motivo.label }}</label>
+          {{ form.motivo }}
+          {% for e in form.motivo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        <button class="btn btn-danger">Anular venta</button>
+        <a class="btn btn-link" href="{% url 'venta_list' %}">Cancelar</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

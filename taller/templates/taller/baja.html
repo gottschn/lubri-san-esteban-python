@@ -1,0 +1,28 @@
+{% extends "taller/base.html" %}
+{# Baja lógica: no se borra nada, se marca como inactivo con motivo #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="card p-4">
+      <h1 class="h4 mb-3 form-head">Dar de baja {{ tipo }}</h1>
+      <p class="fs-5 mb-3"><strong>{{ object }}</strong></p>
+      <div class="alert alert-warning small">
+        No se borra: queda en la base marcado como dado de baja, con tu usuario, la fecha y el motivo.
+        Deja de aparecer en los listados y para elegir en ventas o compras nuevas, pero su historial se conserva.
+        Se puede reactivar desde "Ver dados de baja".
+        {% if aviso %}<br><strong>{{ aviso }}</strong>{% endif %}
+      </div>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ form.motivo.id_for_label }}">{{ form.motivo.label }}</label>
+          {{ form.motivo }}
+          {% for e in form.motivo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        <button class="btn btn-danger">Dar de baja</button>
+        <a class="btn btn-link" href="{{ volver }}">Cancelar</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

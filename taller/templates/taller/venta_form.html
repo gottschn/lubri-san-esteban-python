@@ -1,0 +1,54 @@
+{% extends "taller/base.html" %}
+{# Alta de venta: un formulario (cliente, fecha, cobro) + un formset (los renglones) #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="card p-4">
+      <h1 class="h4 mb-4 form-head">Nueva venta</h1>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.cliente.id_for_label }}">Cliente</label>
+            {{ form.cliente }}
+            {% for e in form.cliente.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="{{ form.fecha.id_for_label }}">Fecha de entrega</label>
+            {{ form.fecha }}
+            {% for e in form.fecha.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3 d-flex align-items-end">
+            <div class="form-check mb-2">
+              {{ form.cobrada }}
+              <label class="form-check-label" for="{{ form.cobrada.id_for_label }}">{{ form.cobrada.label }}</label>
+            </div>
+          </div>
+        </div>
+        <p class="text-muted small">Si no tildás "Se cobró en el momento", la venta queda como deuda del cliente hasta que registres el cobro.</p>
+
+        {% for e in form.non_field_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+        {{ items.management_form }}
+        {% for e in items.non_form_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+
+        <table class="table align-middle">
+          <thead><tr><th>Producto</th><th style="width:120px">Cantidad</th><th style="width:170px">Precio c/u</th></tr></thead>
+          <tbody>
+          {% for f in items %}
+            <tr>
+              <td>{{ f.producto }}{% for e in f.producto.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+              <td>{{ f.cantidad }}{% for e in f.cantidad.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+              <td>{{ f.precio_unitario }}{% for e in f.precio_unitario.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <p class="text-muted small">Dejá el precio vacío para usar el de lista (bc $ 2.000 · ba $ 1.800), o cargá el precio acordado con el cliente. Se descuenta el stock al guardar.</p>
+
+        <button class="btn btn-primario">Registrar venta</button>
+        <a class="btn btn-link" href="{% url 'venta_list' %}">Cancelar</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

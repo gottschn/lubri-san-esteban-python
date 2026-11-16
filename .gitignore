@@ -1,0 +1,19 @@
+# Entorno virtual: cada uno lo crea con "python -m venv venv" + "pip install -r requirements.txt"
+venv/
+.venv/
+
+# Archivos que Python genera solo
+__pycache__/
+*.py[cod]
+
+# Base de datos local (se reconstruye con migrate + cargar_demo) y secretos
+db.sqlite3
+.env
+postgres/*_LOCAL.sql
+
+# Configuración de editores y archivos del sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

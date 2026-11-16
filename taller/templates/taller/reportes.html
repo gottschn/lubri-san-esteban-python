@@ -1,0 +1,66 @@
+{% extends "taller/base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <h1 class="h3 m-0">Reportes</h1>
+  <form method="get" class="d-flex gap-2">
+    <input class="form-control" type="month" name="mes" value="{{ mes_valor }}">
+    <button class="btn btn-outline-secondary">Ver mes</button>
+  </form>
+</div>
+
+<h2 class="h5 mb-2">Situación general</h2>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Total entregado</div><div class="stat-num">$ {{ entregado }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Total cobrado</div><div class="stat-num" style="color:#12805c">$ {{ cobrado }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Deuda de clientes</div><div class="stat-num" style="color:#c0392b">$ {{ deuda }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Total comprado</div><div class="stat-num">$ {{ comprado }}</div></div></div>
+  <div class="col-12"><div class="card p-3" style="background:#0f2a44;color:#fff"><div class="small" style="color:var(--se-amber)">En caja (cobrado − comprado)</div><div class="stat-num">$ {{ caja }}</div></div></div>
+</div>
+
+<h2 class="h5 mb-2">Mes {{ mes_valor|slice:"5:" }}/{{ mes_valor|slice:":4" }}</h2>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Vendido</div><div class="stat-num">$ {{ mes.vendido }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Bidones vendidos</div><div class="stat-num">{{ mes.unidades }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Cobrado en el mes</div><div class="stat-num">$ {{ mes.cobrado }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Comprado en el mes</div><div class="stat-num">$ {{ mes.comprado }}</div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-baseline mb-3">
+        <h2 class="h5 m-0">Mes a mes</h2>
+        <div class="small text-muted">
+          <span class="d-inline-block rounded me-1" style="width:10px;height:10px;background:var(--se-amber)"></span>Vendido
+          <span class="d-inline-block rounded ms-3 me-1" style="width:10px;height:10px;background:var(--se-navy-2)"></span>Comprado
+        </div>
+      </div>
+      {# Barras hechas solo con HTML/CSS: el ancho es el % respecto del mayor valor #}
+      {% for h in historico %}
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <div class="text-muted small" style="width:48px">{{ h.etiqueta }}</div>
+          <div class="flex-grow-1">
+            <div class="rounded mb-1" style="height:10px;width:{{ h.pct_vendido }}%;background:var(--se-amber);min-width:2px"></div>
+            <div class="rounded" style="height:10px;width:{{ h.pct_comprado }}%;background:var(--se-navy-2);min-width:2px"></div>
+          </div>
+          <div class="small text-end" style="width:120px"><strong>$ {{ h.vendido|floatformat:"0g" }}</strong><br><span class="text-muted">$ {{ h.comprado|floatformat:"0g" }}</span></div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card p-3 mb-3">
+      <h2 class="h5 mb-3">Bidones del mes por tipo</h2>
+      {% for p in por_producto %}
+        <div class="d-flex justify-content-between border-bottom py-2"><span>{{ p.producto__nombre }}</span><span><strong>{{ p.cant }}</strong> u. · $ {{ p.total|floatformat:"2g" }}</span></div>
+      {% empty %}<div class="text-muted">Sin ventas este mes.</div>{% endfor %}
+    </div>
+    <div class="card p-3">
+      <h2 class="h5 mb-3">Clientes del mes</h2>
+      {% for c in por_cliente %}
+        <div class="d-flex justify-content-between border-bottom py-2"><span>{{ c.venta__cliente__nombre }}</span><span><strong>{{ c.cant }}</strong> u. · $ {{ c.total|floatformat:"2g" }}</span></div>
+      {% empty %}<div class="text-muted">Sin ventas este mes.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
