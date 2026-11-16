@@ -1,8 +1,6 @@
 # Lubricentro San Esteban — App web en Django
 
 Sistema de gestión para la venta de bidones a lubricentros y comercios.
-San Esteban compra bidones vacíos de 5 L (y otros insumos) y los vende como
-**bidón color (bc)** o **bidón de agua (ba)**, a veces fiado.
 
 - **Login con roles**: Dueño y Empleado (permisos distintos).
 - **ABM** de clientes, proveedores, productos y compras, con buscador y paginación.
@@ -15,7 +13,6 @@ San Esteban compra bidones vacíos de 5 L (y otros insumos) y los vende como
 - **Historial de stock**: cada compra, venta, anulación y ajuste queda registrado con usuario y motivo
   (Productos → Movimientos). `python manage.py verificar_stock` controla que el historial cuadre.
 - **Las ventas no se borran**: se anulan con motivo; quedan en el historial y dejan de contar en deudas.
-- Viene con los **datos reales del Excel** `Lubricentro_Bidones.xlsx`
   (7 clientes, 5 proveedores, 14 compras, 45 entregas).
 
 ## Cómo correrlo (Windows)
