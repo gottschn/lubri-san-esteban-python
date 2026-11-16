@@ -24,8 +24,18 @@
               <label class="form-check-label" for="{{ form.cobrada.id_for_label }}">{{ form.cobrada.label }}</label>
             </div>
           </div>
+          <div class="col-md-3 offset-md-9">
+            <label class="form-label small" for="{{ form.medio.id_for_label }}">{{ form.medio.label }}</label>
+            {{ form.medio }}
+          </div>
         </div>
-        <p class="text-muted small">Si no tildás "Se cobró en el momento", la venta queda como deuda del cliente hasta que registres el cobro.</p>
+        <p class="text-muted small">Si no tildás "Se cobró en el momento", la venta queda como deuda del cliente. Los pagos (totales o parciales) se registran después desde "Cobrar" o desde la cuenta del cliente.</p>
+        {% if form.autorizar_exceso %}
+          <div class="form-check mb-3">
+            {{ form.autorizar_exceso }}
+            <label class="form-check-label" for="{{ form.autorizar_exceso.id_for_label }}">{{ form.autorizar_exceso.label }}</label>
+          </div>
+        {% endif %}
 
         {% for e in form.non_field_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
         {{ items.management_form }}

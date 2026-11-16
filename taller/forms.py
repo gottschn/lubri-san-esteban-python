@@ -4,10 +4,12 @@ incluida la validación (campos obligatorios, nombres únicos, importes > 0, etc
 Acá sumamos las validaciones propias del negocio.
 """
 from django import forms
+from django.contrib.auth.forms import SetPasswordForm, UserCreationForm
+from django.contrib.auth.models import Group, User
 from django.forms import BaseInlineFormSet, inlineformset_factory
 from django.utils import timezone
 
-from .models import Cliente, Compra, Producto, Proveedor, Venta, VentaItem
+from .models import Cliente, Compra, Pago, Producto, Proveedor, Venta, VentaItem
 
 
 class BootstrapMixin:
@@ -17,7 +19,7 @@ class BootstrapMixin:
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             widget = field.widget
-            if isinstance(widget, forms.CheckboxInput):
+            if isinstance(widget, (forms.CheckboxInput, forms.RadioSelect)):
                 widget.attrs["class"] = "form-check-input"
             elif isinstance(widget, (forms.Select, forms.SelectMultiple)):
                 widget.attrs["class"] = "form-select"
@@ -62,7 +64,16 @@ class NombreUnicoMixin:
 class ClienteForm(NombreUnicoMixin, BootstrapModelForm):
     class Meta:
         model = Cliente
-        fields = ["nombre", "tipo", "telefono", "direccion", "email"]
+        fields = ["nombre", "tipo", "telefono", "direccion", "email", "limite_credito"]
+        widgets = {"limite_credito": forms.NumberInput(attrs={"min": 0, "step": "0.01"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "limite_credito" in self.fields:
+            self.fields["limite_credito"].required = False  # vacío = 0 = sin límite
+
+    def clean_limite_credito(self):
+        return self.cleaned_data.get("limite_credito") or 0
 
 
 class ProveedorForm(NombreUnicoMixin, BootstrapModelForm):
@@ -129,6 +140,11 @@ class VentaForm(BootstrapMixin, forms.Form):
     fecha = forms.DateField(label="Fecha de entrega", widget=FechaInput(), initial=timezone.localdate)
     cobrada = forms.BooleanField(label="Se cobró en el momento", required=False,
                                  help_text="Si no se tilda, queda como deuda del cliente.")
+    medio = forms.ChoiceField(label="Medio de pago", choices=Pago.MEDIOS, initial=Pago.EFECTIVO, required=False)
+
+    def clean_medio(self):
+        return self.cleaned_data.get("medio") or Pago.EFECTIVO
+    autorizar_exceso = forms.BooleanField(label="Autorizar aunque supere el límite de crédito", required=False)
 
     def clean_fecha(self):
         return validar_no_futura(self.cleaned_data["fecha"])
@@ -175,19 +191,33 @@ VentaItemFormSet = inlineformset_factory(
 )
 
 
-class CobroForm(BootstrapMixin, forms.Form):
-    fecha_pago = forms.DateField(label="Fecha de cobro", widget=FechaInput(), initial=timezone.localdate)
+class PagoForm(BootstrapModelForm):
+    """Pago de un cliente. Si viene desde una venta ("Cobrar"), se aplica primero a esa venta."""
 
-    def __init__(self, *args, venta, **kwargs):
-        self.venta = venta
+    class Meta:
+        model = Pago
+        fields = ["cliente", "fecha", "monto", "medio", "venta", "observacion"]
+        widgets = {"fecha": FechaInput(), "venta": forms.HiddenInput(),
+                   "monto": forms.NumberInput(attrs={"min": "0.01", "step": "0.01"})}
+
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["cliente"].queryset = Cliente.objects.activos()
+        self.fields["venta"].queryset = Venta.objects.filter(anulada_el__isnull=True)
 
-    def clean_fecha_pago(self):
-        fecha = validar_no_futura(self.cleaned_data["fecha_pago"])
-        entrega = timezone.localtime(self.venta.fecha).date()
-        if fecha < entrega:
-            raise forms.ValidationError(f"No puede ser anterior a la entrega ({entrega:%d/%m/%Y}).")
-        return fecha
+    def clean_fecha(self):
+        return validar_no_futura(self.cleaned_data["fecha"])
+
+    def clean(self):
+        datos = super().clean()
+        venta, cliente, fecha = datos.get("venta"), datos.get("cliente"), datos.get("fecha")
+        if venta and cliente and venta.cliente_id != cliente.pk:
+            self.add_error("cliente", f"La venta #{venta.pk} es de {venta.cliente}, no de {cliente}.")
+        if venta and fecha:
+            entrega = timezone.localtime(venta.fecha).date()
+            if fecha < entrega:
+                self.add_error("fecha", f"No puede ser anterior a la entrega ({entrega:%d/%m/%Y}).")
+        return datos
 
 
 class AnulacionForm(BootstrapMixin, forms.Form):
@@ -198,3 +228,52 @@ class AnulacionForm(BootstrapMixin, forms.Form):
 class BajaForm(BootstrapMixin, forms.Form):
     motivo = forms.CharField(label="Motivo de la baja", max_length=200, min_length=5,
                              widget=forms.TextInput(attrs={"placeholder": "Ej.: cerró el local"}))
+
+
+# ---------- Usuarios ----------
+# El ADMINISTRADOR (superusuario) no se crea desde acá: solo desde la base, con
+# `python manage.py createsuperuser`. Estos formularios crean usuarios comunes con un rol.
+
+ROLES = ["Dueño", "Empleado"]
+
+
+class RolMixin(forms.Form):
+    rol = forms.ModelChoiceField(queryset=Group.objects.filter(name__in=ROLES), empty_label=None,
+                                 widget=forms.RadioSelect, help_text="Dueño: todo. Empleado: ventas, pagos y clientes.")
+
+    def guardar_rol(self, usuario):
+        usuario.groups.set([self.cleaned_data["rol"]])
+
+
+class UsuarioCrearForm(BootstrapMixin, RolMixin, UserCreationForm):
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ["username", "first_name", "last_name", "email"]
+
+    def save(self, commit=True):
+        usuario = super().save(commit=False)
+        usuario.is_staff = usuario.is_superuser = False  # nunca entra al /admin/ ni es administrador
+        if commit:
+            usuario.save()
+            self.guardar_rol(usuario)
+        return usuario
+
+
+class UsuarioEditarForm(BootstrapMixin, RolMixin, forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ["first_name", "last_name", "email"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["rol"].initial = self.instance.groups.filter(name__in=ROLES).first()
+
+    def save(self, commit=True):
+        usuario = super().save(commit)
+        if commit:
+            self.guardar_rol(usuario)
+        return usuario
+
+
+class UsuarioClaveForm(BootstrapMixin, SetPasswordForm):
+    pass

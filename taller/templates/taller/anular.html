@@ -11,7 +11,7 @@
       <div class="alert alert-warning small">
         La venta no se borra: queda en el historial marcada como anulada, con tu usuario y el motivo.
         Los bidones vuelven al stock y deja de contar en deudas y reportes.
-        {% if venta.pagada %}<br><strong>Ojo:</strong> esta venta ya estaba cobrada; si corresponde, devolvé el dinero al cliente.{% endif %}
+        {% if venta.pagado %}<br><strong>Ojo:</strong> esta venta tenía $ {{ venta.pagado|floatformat:"2g" }} cobrados. Esa plata queda a favor del cliente y cubre sus otras deudas. Si se la devolviste, anulá también el pago desde su cuenta.{% endif %}
       </div>
       <form method="post" novalidate>
         {% csrf_token %}

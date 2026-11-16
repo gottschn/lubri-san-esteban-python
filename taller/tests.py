@@ -13,7 +13,9 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Cliente, Compra, MovimientoStock, Producto, Proveedor, StockInsuficiente, Venta
+from . import cuenta_corriente as cc
+from .models import (Auditoria, Cliente, Compra, MovimientoStock, Pago, Producto, Proveedor, StockInsuficiente,
+                     Venta)
 
 
 class BaseTest(TestCase):
@@ -47,6 +49,15 @@ class BaseTest(TestCase):
             datos[f"items-{i}-cantidad"] = cant
             datos[f"items-{i}-precio_unitario"] = precio
         return self.client.post(reverse("venta_create"), datos)
+
+    def pagar(self, monto, venta=None, cliente=None, fecha=None, medio="EFECTIVO", **extra):
+        """POST del formulario de pago."""
+        datos = {"cliente": (cliente or self.cliente).pk, "fecha": fecha or timezone.localdate().isoformat(),
+                 "monto": str(monto), "medio": medio, "venta": venta.pk if venta else "", "observacion": "", **extra}
+        return self.client.post(reverse("pago_create"), datos)
+
+    def estado(self, venta):
+        return cc.con_estado([Venta.objects.get(pk=venta.pk)])[0]
 
 
 class LoginTests(TestCase):
@@ -145,8 +156,10 @@ class VentaTests(BaseTest):
     def test_venta_queda_en_deuda_o_cobrada(self):
         self.vender([(self.bc, "1", "")])
         self.vender([(self.bc, "1", "")], cobrada=True)
-        self.assertEqual(Venta.objects.filter(fecha_pago__isnull=True).count(), 1)
-        self.assertEqual(Venta.objects.filter(fecha_pago__isnull=False).count(), 1)
+        fiada, cobrada = Venta.objects.order_by("id")
+        self.assertEqual(self.estado(fiada).estado, cc.PENDIENTE)
+        self.assertEqual(self.estado(cobrada).estado, cc.PAGADA)
+        self.assertEqual(Pago.objects.get().venta, cobrada)  # cobrar en el momento = un pago aplicado a esa venta
 
     def test_stock_insuficiente_suma_bc_y_ba(self):
         resp = self.vender([(self.bc, "6", ""), (self.ba, "6", "")])
@@ -161,10 +174,12 @@ class VentaTests(BaseTest):
     def test_cobrar_venta(self):
         self.vender([(self.bc, "2", "")])
         venta = Venta.objects.get()
-        hoy = timezone.localdate()
-        self.client.post(reverse("venta_cobrar", args=[venta.pk]), {"fecha_pago": hoy.isoformat()})
-        venta.refresh_from_db()
-        self.assertEqual(venta.fecha_pago, hoy)
+        # "Cobrar" abre el formulario de pago con el saldo de la venta ya cargado.
+        resp = self.client.get(reverse("venta_cobrar", args=[venta.pk]))
+        self.assertRedirects(resp, f"{reverse('pago_create')}?cliente={self.cliente.pk}&venta={venta.pk}&monto=4000.00",
+                             fetch_redirect_response=False)
+        self.pagar("4000", venta=venta)
+        self.assertEqual(self.estado(venta).estado, cc.PAGADA)
 
     def test_anular_venta_devuelve_stock_sin_borrarla(self):
         self.vender([(self.bc, "4", "")])
@@ -238,7 +253,9 @@ class RolesTests(BaseTest):
     def test_empleado_vende_y_cobra(self):
         self.assertEqual(self.vender([(self.bc, "1", "")]).status_code, 302)
         venta = Venta.objects.get()
-        self.assertEqual(self.client.get(reverse("venta_cobrar", args=[venta.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("venta_cobrar", args=[venta.pk]), follow=True).status_code, 200)
+        self.assertEqual(self.pagar("2000", venta=venta).status_code, 302)
+        self.assertEqual(self.estado(venta).estado, cc.PAGADA)
 
     def test_empleado_no_ve_compras_reportes_ni_borra(self):
         self.vender([(self.bc, "1", "")])
@@ -378,23 +395,20 @@ class ValidacionesTests(BaseTest):
         venta = Venta.objects.get()
         manana = (timezone.localdate() + timedelta(days=1)).isoformat()
         for fecha, error in [("2020-01-01", "anterior a la entrega"), (manana, "posterior a hoy")]:
-            self.assertContains(self.client.post(reverse("venta_cobrar", args=[venta.pk]), {"fecha_pago": fecha}), error)
-        venta.refresh_from_db()
-        self.assertIsNone(venta.fecha_pago)
+            self.assertContains(self.pagar("2000", venta=venta, fecha=fecha), error)
+        self.assertFalse(Pago.objects.exists())
 
     def test_no_se_cobra_dos_veces(self):
         self.vender([(self.bc, "1", "")])
         venta = Venta.objects.get()
-        hoy = timezone.localdate().isoformat()
-        self.client.post(reverse("venta_cobrar", args=[venta.pk]), {"fecha_pago": hoy})
+        self.pagar("2000", venta=venta)
         resp = self.client.get(reverse("venta_cobrar", args=[venta.pk]), follow=True)
-        self.assertContains(resp, "ya estaba cobrada")
+        self.assertContains(resp, "ya está paga")
 
     def test_despues_de_cobrar_no_redirige_a_otro_sitio(self):
         self.vender([(self.bc, "1", "")])
-        resp = self.client.post(reverse("venta_cobrar", args=[Venta.objects.get().pk]),
-                                {"fecha_pago": timezone.localdate().isoformat(), "volver": "https://sitio-falso.com"})
-        self.assertEqual(resp["Location"], reverse("venta_list"))
+        resp = self.pagar("2000", venta=Venta.objects.get(), volver="https://sitio-falso.com")
+        self.assertEqual(resp["Location"], reverse("cliente_detalle", args=[self.cliente.pk]))
 
     def test_nombre_repetido_sin_importar_mayusculas(self):
         resp = self.client.post(reverse("cliente_create"), {"nombre": "lubricentro colón", "tipo": "LUBRICENTRO"})
@@ -519,9 +533,9 @@ class AnulacionTests(BaseTest):
         self.vender([(self.bc, "2", "")])
         venta = Venta.objects.get()
         self.anular(venta)
-        self.client.post(reverse("venta_cobrar", args=[venta.pk]), {"fecha_pago": timezone.localdate().isoformat()})
-        venta.refresh_from_db()
-        self.assertIsNone(venta.fecha_pago)
+        self.assertContains(self.client.get(reverse("venta_cobrar", args=[venta.pk]), follow=True), "está anulada")
+        self.pagar("4000", venta=venta)  # una venta anulada no se ofrece para aplicar pagos
+        self.assertFalse(Pago.objects.exists())
 
     def test_filtro_anuladas_y_remito(self):
         self.vender([(self.bc, "2", "")])
@@ -539,8 +553,8 @@ class ConfiguracionTests(TestCase):
     def test_produccion_exige_clave_secreta(self):
         """Con DEBUG apagado y sin DJANGO_SECRET_KEY, la app no arranca (en vez de usar la de desarrollo)."""
         import os, subprocess, sys
-        entorno = {k: v for k, v in os.environ.items() if k != "DJANGO_SECRET_KEY"}
-        entorno["DJANGO_DEBUG"] = "0"
+        # Vacía (y no ausente): así tampoco la toma del .env, que solo completa lo que falta.
+        entorno = {**os.environ, "DJANGO_SECRET_KEY": "", "DJANGO_DEBUG": "0"}
         r = subprocess.run([sys.executable, "manage.py", "check"], env=entorno, capture_output=True, text=True,
                            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.assertNotEqual(r.returncode, 0)
@@ -660,7 +674,8 @@ class BasesDelSistemaTests(TestCase):
         from django.apps import apps
         from .models import BajaLogica
         # Los renglones y el historial no se dan de baja solos: dependen de su venta o producto.
-        dependientes = {"VentaItem", "MovimientoStock"}
+        # La auditoría solo se agrega: no se edita, ni se anula, ni se borra.
+        dependientes = {"VentaItem", "MovimientoStock", "Auditoria"}
         for modelo in apps.get_app_config("taller").get_models():
             if modelo.__name__ in dependientes:
                 continue
@@ -668,3 +683,227 @@ class BasesDelSistemaTests(TestCase):
                 campos = {f.name for f in modelo._meta.get_fields()}
                 self.assertTrue(issubclass(modelo, BajaLogica) or "anulada_el" in campos,
                                 f"{modelo.__name__} necesita baja lógica (heredar de BajaLogica) o anulación")
+
+
+
+class PagosParcialesTests(BaseTest):
+    """Un pago puede cubrir parte de una venta, varias ventas, o dejar saldo a favor."""
+
+    def setUp(self):
+        super().setUp()
+        hace = lambda dias: (timezone.localdate() - timedelta(days=dias)).isoformat()
+        self.vender([(self.bc, "2", "")], fecha=hace(10))   # $ 4.000, la más vieja
+        self.vender([(self.bc, "3", "")], fecha=hace(5))    # $ 6.000
+        self.vieja, self.nueva = Venta.objects.order_by("fecha")
+
+    def test_pago_parcial(self):
+        self.pagar("1500")
+        self.assertEqual((self.estado(self.vieja).estado, self.estado(self.vieja).saldo), (cc.PARCIAL, Decimal("2500")))
+        self.assertEqual(self.estado(self.nueva).estado, cc.PENDIENTE)
+        self.assertEqual(cc.cuenta_de(self.cliente).deuda, Decimal("8500"))
+
+    def test_un_pago_cubre_varias_ventas_de_la_mas_vieja_a_la_mas_nueva(self):
+        self.pagar("5000")  # cubre los 4.000 de la vieja y 1.000 de la nueva
+        self.assertEqual(self.estado(self.vieja).estado, cc.PAGADA)
+        self.assertEqual(self.estado(self.nueva).saldo, Decimal("5000"))
+
+    def test_pago_dirigido_a_una_venta_la_cubre_primero(self):
+        self.pagar("6000", venta=self.nueva)
+        self.assertEqual(self.estado(self.nueva).estado, cc.PAGADA)
+        self.assertEqual(self.estado(self.vieja).estado, cc.PENDIENTE)
+
+    def test_lo_que_sobra_queda_a_favor_y_cubre_la_proxima_venta(self):
+        self.pagar("12000")
+        self.assertEqual(cc.cuenta_de(self.cliente).a_favor, Decimal("2000"))
+        self.vender([(self.bc, "1", "")])  # $ 2.000: la cubre el saldo a favor
+        self.assertEqual(self.estado(Venta.objects.latest("fecha")).estado, cc.PAGADA)
+        self.assertEqual(cc.cuenta_de(self.cliente).saldo, Decimal("0"))
+
+    def test_anular_pago_vuelve_la_deuda_sin_borrarlo(self):
+        self.pagar("4000")
+        pago = Pago.objects.get()
+        self.client.post(reverse("pago_anular", args=[pago.pk]), {"motivo": "Rebotó la transferencia"})
+        pago.refresh_from_db()
+        self.assertTrue(pago.anulada)
+        self.assertEqual(cc.cuenta_de(self.cliente).deuda, Decimal("10000"))
+
+    def test_anular_una_venta_pagada_deja_la_plata_a_favor(self):
+        self.pagar("4000", venta=self.vieja)
+        self.client.post(reverse("venta_anular", args=[self.vieja.pk]), {"motivo": "Devolvió todo"})
+        # Los 4.000 ya no tienen esa venta: pasan a cubrir la otra.
+        self.assertEqual(self.estado(self.nueva).saldo, Decimal("2000"))
+
+    def test_pago_cero_negativo_o_de_otro_cliente(self):
+        otro = Cliente.objects.create(nombre="Otro")
+        for monto in ["0", "-5"]:
+            self.pagar(monto)
+        self.assertContains(self.pagar("100", venta=self.vieja, cliente=otro), "no de Otro")
+        self.assertFalse(Pago.objects.exists())
+
+    def test_cuenta_corriente_y_reportes(self):
+        self.pagar("5000")
+        resp = self.client.get(reverse("cliente_detalle", args=[self.cliente.pk]))
+        self.assertEqual((resp.context["deuda"], resp.context["cobrado"]), (Decimal("5000.00"), Decimal("5000.00")))
+        self.assertEqual(resp.context["movimientos"][0]["saldo"], Decimal("5000"))  # lo más nuevo arriba
+        resp = self.client.get(reverse("reportes"))
+        self.assertEqual((resp.context["cobrado"], resp.context["deuda"]), (Decimal("5000.00"), Decimal("5000.00")))
+
+    def test_filtros_del_listado_de_ventas(self):
+        self.pagar("4000")
+        con_saldo = self.client.get(reverse("venta_list") + "?estado=deuda").context["object_list"]
+        pagadas = self.client.get(reverse("venta_list") + "?estado=pagadas").context["object_list"]
+        self.assertEqual(([v.pk for v in con_saldo], [v.pk for v in pagadas]), ([self.nueva.pk], [self.vieja.pk]))
+
+
+class LimiteCreditoTests(BaseTest):
+    def setUp(self):
+        super().setUp()
+        call_command("crear_roles", stdout=StringIO())
+        self.cliente.limite_credito = Decimal("5000")
+        self.cliente.save()
+        self.empleado = User.objects.create_user("empleado", password="x")
+        self.empleado.groups.add(Group.objects.get(name="Empleado"))
+        self.dueno = User.objects.create_user("dueno", password="x")
+        self.dueno.groups.add(Group.objects.get(name="Dueño"))
+
+    def test_empleado_no_puede_pasar_el_limite(self):
+        self.client.force_login(self.empleado)
+        self.vender([(self.bc, "2", "")])  # $ 4.000: entra
+        resp = self.vender([(self.bc, "1", "")])  # llegaría a $ 6.000
+        self.assertContains(resp, "su límite de crédito es $ 5.000,00")
+        self.assertEqual(Venta.objects.count(), 1)
+
+    def test_cobrada_en_el_momento_no_cuenta_para_el_limite(self):
+        self.client.force_login(self.empleado)
+        self.vender([(self.bc, "4", "")], cobrada=True)
+        self.assertEqual(Venta.objects.count(), 1)
+
+    def test_dueno_puede_autorizar_y_queda_auditado(self):
+        self.client.force_login(self.dueno)
+        self.assertContains(self.vender([(self.bc, "3", "")]), "Autorizar aunque supere")
+        self.client.post  # sin tildar no pasa; tildando sí:
+        datos_extra = {"autorizar_exceso": "on"}
+        resp = self.client.post(reverse("venta_create"), {
+            "cliente": self.cliente.pk, "fecha": timezone.localdate().isoformat(), "medio": "EFECTIVO",
+            "items-TOTAL_FORMS": "1", "items-INITIAL_FORMS": "0", "items-MIN_NUM_FORMS": "1",
+            "items-MAX_NUM_FORMS": "1000", "items-0-producto": self.bc.pk, "items-0-cantidad": "3",
+            "items-0-precio_unitario": "", **datos_extra})
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(Auditoria.objects.filter(accion="LIMITE_SUPERADO").exists())
+
+    def test_empleado_no_ve_ni_cambia_el_limite(self):
+        self.client.force_login(self.empleado)
+        resp = self.client.get(reverse("cliente_update", args=[self.cliente.pk]))
+        self.assertNotIn("limite_credito", resp.context["form"].fields)
+        self.client.post(reverse("cliente_update", args=[self.cliente.pk]),
+                         {"nombre": self.cliente.nombre, "tipo": "LUBRICENTRO", "limite_credito": "999999"})
+        self.cliente.refresh_from_db()
+        self.assertEqual(self.cliente.limite_credito, Decimal("5000"))
+
+
+class AuditoriaTests(BaseTest):
+    def test_registra_login_venta_pago_y_baja_con_ip(self):
+        self.client.logout()
+        desde = Auditoria.objects.order_by("-id").values_list("id", flat=True).first()
+        self.client.post(reverse("login"), {"username": "admin", "password": "mal"})
+        self.client.post(reverse("login"), {"username": "admin", "password": "admin1234"})
+        self.vender([(self.bc, "1", "")])
+        self.pagar("2000")
+        self.client.post(reverse("cliente_baja", args=[self.cliente.pk]), {"motivo": "Cerró el local"})
+        acciones = list(Auditoria.objects.filter(id__gt=desde).order_by("id").values_list("accion", flat=True))
+        self.assertEqual(acciones, ["LOGIN_FALLIDO", "LOGIN", "NUEVA_VENTA", "NUEVO_PAGO", "BAJA"])
+        self.assertEqual(Auditoria.objects.filter(accion="LOGIN").latest("id").ip, "127.0.0.1")
+        self.assertNotIn("mal", Auditoria.objects.get(accion="LOGIN_FALLIDO").detalle)  # nunca la contraseña
+
+    def test_solo_el_dueno_ve_la_auditoria_y_nadie_la_edita(self):
+        call_command("crear_roles", stdout=StringIO())
+        empleado = User.objects.create_user("empleado", password="x")
+        empleado.groups.add(Group.objects.get(name="Empleado"))
+        self.client.force_login(empleado)
+        self.assertEqual(self.client.get(reverse("auditoria_list")).status_code, 403)
+        dueno = Group.objects.get(name="Dueño")
+        self.assertEqual(sorted(p.codename for p in dueno.permissions.filter(content_type__model="auditoria")),
+                         ["view_auditoria"])  # no existen add/change/delete
+
+
+class UsuariosTests(BaseTest):
+    def setUp(self):
+        super().setUp()
+        call_command("crear_roles", stdout=StringIO())
+        self.empleado_rol = Group.objects.get(name="Empleado")
+
+    def test_admin_crea_usuario_con_rol_pero_nunca_otro_admin(self):
+        resp = self.client.post(reverse("usuario_create"), {
+            "username": "juan", "password1": "Bidones.2026!", "password2": "Bidones.2026!",
+            "rol": self.empleado_rol.pk, "is_superuser": "on", "is_staff": "on"})
+        self.assertRedirects(resp, reverse("usuario_list"))
+        juan = User.objects.get(username="juan")
+        self.assertEqual((juan.is_superuser, juan.is_staff), (False, False))
+        self.assertEqual(list(juan.groups.values_list("name", flat=True)), ["Empleado"])
+        self.assertTrue(Auditoria.objects.filter(accion="USUARIO_ALTA").exists())
+
+    def test_solo_el_administrador_gestiona_usuarios(self):
+        dueno = User.objects.create_user("dueno", password="x")
+        dueno.groups.add(Group.objects.get(name="Dueño"))
+        self.client.force_login(dueno)
+        self.assertEqual(self.client.get(reverse("usuario_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("usuario_create")).status_code, 403)
+
+    def test_administradores_no_se_editan_ni_desactivan_desde_la_app(self):
+        otro_admin = User.objects.create_superuser("root", "", "x")
+        for nombre in ["usuario_update", "usuario_clave", "usuario_baja"]:
+            self.assertEqual(self.client.get(reverse(nombre, args=[otro_admin.pk])).status_code, 404)
+
+    def test_desactivar_no_borra_y_no_deja_entrar(self):
+        juan = User.objects.create_user("juan", password="Bidones.2026!")
+        self.client.post(reverse("usuario_baja", args=[juan.pk]), {"motivo": "Ya no trabaja"})
+        juan.refresh_from_db()
+        self.assertFalse(juan.is_active)
+        self.client.logout()
+        self.assertFalse(self.client.login(username="juan", password="Bidones.2026!"))
+
+    def test_cambiar_clave(self):
+        juan = User.objects.create_user("juan", password="vieja.clave.1")
+        self.client.post(reverse("usuario_clave", args=[juan.pk]),
+                         {"new_password1": "Nueva.clave.2026", "new_password2": "Nueva.clave.2026"})
+        juan.refresh_from_db()
+        self.assertTrue(juan.check_password("Nueva.clave.2026"))
+
+
+class CargarDemoTests(TestCase):
+    def test_cargar_demo_no_crea_administrador(self):
+        call_command("cargar_demo", stdout=StringIO())
+        self.assertFalse(User.objects.filter(is_superuser=True).exists())
+        self.assertTrue(User.objects.filter(username="dueno", is_superuser=False).exists())
+
+
+class PaginacionTests(BaseTest):
+    def test_el_paginado_conserva_todos_los_filtros(self):
+        for i in range(20):
+            Cliente.objects.create(nombre=f"Cliente {i:02d}")
+        resp = self.client.get(reverse("cliente_list") + "?q=Cliente&otro=x")
+        self.assertContains(resp, "?q=Cliente&amp;otro=x&amp;page=2")
+
+
+class PantallasTests(TestCase):
+    """Prueba de humo: con los datos del Excel cargados, todas las pantallas abren sin error."""
+
+    def test_todas_las_pantallas_abren(self):
+        call_command("cargar_demo", stdout=StringIO())
+        admin = User.objects.create_superuser("admin", "", "x")
+        self.client.force_login(admin)
+        venta, cliente, pago = Venta.objects.first(), Cliente.objects.first(), Pago.objects.first()
+        producto, compra = Producto.objects.first(), Compra.objects.first()
+        dueno = User.objects.get(username="dueno")
+        urls = [reverse(n) for n in ["inicio", "cliente_list", "proveedor_list", "producto_list", "compra_list",
+                                     "venta_list", "venta_create", "pago_list", "pago_create", "reportes",
+                                     "auditoria_list", "usuario_list", "usuario_create", "cliente_create"]]
+        urls += [reverse("cliente_detalle", args=[cliente.pk]), reverse("venta_remito", args=[venta.pk]),
+                 reverse("venta_anular", args=[venta.pk]), reverse("pago_anular", args=[pago.pk]),
+                 reverse("producto_movimientos", args=[producto.pk]), reverse("compra_anular", args=[compra.pk]),
+                 reverse("usuario_update", args=[dueno.pk]), reverse("usuario_clave", args=[dueno.pk]),
+                 reverse("usuario_baja", args=[dueno.pk]), reverse("cliente_baja", args=[cliente.pk]),
+                 reverse("venta_list") + "?estado=deuda&page=1", reverse("cliente_list") + "?bajas=1",
+                 reverse("reportes") + "?mes=2026-07"]
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 200, url)

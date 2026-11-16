@@ -4,10 +4,10 @@
 {% include "taller/_listado_cabecera.html" with titulo="Ventas" texto_nuevo="+ Nueva venta" %}
 
 <div class="filtros d-flex gap-2 mb-3">
-  <a class="btn btn-sm {% if not estado %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?q={{ q|urlencode }}">Todas</a>
-  <a class="btn btn-sm {% if estado == 'deuda' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?estado=deuda&q={{ q|urlencode }}">En deuda</a>
-  <a class="btn btn-sm {% if estado == 'pagadas' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?estado=pagadas&q={{ q|urlencode }}">Pagadas</a>
-  <a class="btn btn-sm {% if estado == 'anuladas' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="?estado=anuladas&q={{ q|urlencode }}">Anuladas</a>
+  <a class="btn btn-sm {% if not estado %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="{% querystring estado=None page=None %}">Todas</a>
+  <a class="btn btn-sm {% if estado == 'deuda' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="{% querystring estado='deuda' page=None %}">Con saldo</a>
+  <a class="btn btn-sm {% if estado == 'pagadas' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="{% querystring estado='pagadas' page=None %}">Pagadas</a>
+  <a class="btn btn-sm {% if estado == 'anuladas' %}btn-primario{% else %}btn-outline-secondary{% endif %}" href="{% querystring estado='anuladas' page=None %}">Anuladas</a>
 </div>
 
 <div class="card table-responsive">
@@ -21,9 +21,9 @@
         <td><a class="text-decoration-none" href="{% url 'cliente_detalle' v.cliente_id %}">{{ v.cliente }}</a></td>
         <td>{% for i in v.items.all %}<span class="chip chip-{{ i.producto.codigo }} me-1">{{ i.cantidad }} {{ i.producto.codigo|default:i.producto.nombre }}</span>{% endfor %}</td>
         <td class="text-end fw-semibold">$ {{ v.total|floatformat:"2g" }}</td>
-        <td style="text-decoration:none">{% if v.anulada %}<span class="badge bg-secondary" title="{{ v.motivo_anulacion }}">Anulada {{ v.anulada_el|date:"d/m" }}</span>{% elif v.pagada %}<span class="badge estado-pagada">Pagada {{ v.fecha_pago|date:"d/m" }}</span>{% else %}<span class="badge estado-deuda">Deuda</span>{% endif %}</td>
+        <td style="text-decoration:none">{% include "taller/_estado_venta.html" %}</td>
         <td class="text-end text-nowrap">
-          {% if not v.pagada and not v.anulada and puede_editar %}<a class="btn btn-sm btn-primario" href="{% url 'venta_cobrar' v.pk %}">Cobrar</a>{% endif %}
+          {% if v.saldo > 0 and puede_cobrar %}<a class="btn btn-sm btn-primario" href="{% url 'venta_cobrar' v.pk %}?volver={{ request.get_full_path|urlencode }}">Cobrar</a>{% endif %}
           <a class="btn btn-sm btn-outline-secondary" href="{% url 'venta_remito' v.pk %}">Remito</a>
           {% if puede_borrar and not v.anulada %}<a class="btn btn-sm btn-outline-danger" href="{% url 'venta_anular' v.pk %}">Anular</a>{% endif %}
         </td>

@@ -1,2 +1,2 @@
-Django>=5.0,<6.0
+Django>=5.1,<6.0   # 5.1+: {% querystring %} para el paginado genérico
 psycopg[binary]>=3.1.8,<4.0   # conector de PostgreSQL

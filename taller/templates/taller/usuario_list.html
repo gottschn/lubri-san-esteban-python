@@ -1,0 +1,35 @@
+{% extends "taller/base.html" %}
+{# Usuarios: solo el administrador. El administrador se crea desde la base (createsuperuser). #}
+{% block content %}
+{% url 'usuario_create' as url_nuevo %}
+{% include "taller/_listado_cabecera.html" with titulo="Usuarios" texto_nuevo="+ Nuevo usuario" %}
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Último ingreso</th><th></th></tr></thead>
+    <tbody>
+    {% for u in object_list %}
+      <tr>
+        <td class="fw-semibold">{{ u.username }}</td>
+        <td>{{ u.get_full_name|default:"-" }}</td>
+        <td>{% if u.is_superuser %}<span class="badge text-bg-dark">Administrador</span>{% else %}{% for g in u.groups.all %}{{ g.name }}{% empty %}<span class="text-muted">Sin rol</span>{% endfor %}{% endif %}</td>
+        <td class="small">{{ u.last_login|date:"d/m/Y H:i"|default:"Nunca" }}</td>
+        <td class="text-end text-nowrap">
+          {% if u.is_superuser %}<span class="small text-muted">Se gestiona desde la base</span>
+          {% elif ver_bajas %}
+            <form method="post" action="{% url 'usuario_reactivar' u.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Reactivar</button></form>
+          {% else %}
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'usuario_update' u.pk %}">Editar</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'usuario_clave' u.pk %}">Contraseña</a>
+            <a class="btn btn-sm btn-outline-danger" href="{% url 'usuario_baja' u.pk %}">Desactivar</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="text-center text-muted py-4">{% if ver_bajas %}No hay usuarios desactivados.{% else %}No hay usuarios.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small text-muted mt-3">El usuario administrador no se crea desde acá: solo desde la base, con <code>python manage.py createsuperuser</code>.</p>
+{% include "taller/_paginacion.html" %}
+{% endblock %}

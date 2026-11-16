@@ -12,7 +12,7 @@
 <div class="row g-3 mb-4">
   <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Total entregado</div><div class="stat-num">$ {{ entregado }}</div></div></div>
   <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Total cobrado</div><div class="stat-num" style="color:#12805c">$ {{ cobrado }}</div></div></div>
-  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Deuda de clientes</div><div class="stat-num" style="color:#c0392b">$ {{ deuda }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Deuda de clientes</div><div class="stat-num" style="color:#c0392b">$ {{ deuda }}</div>{% if a_favor %}<div class="small text-muted">Saldos a favor: $ {{ a_favor }}</div>{% endif %}</div></div>
   <div class="col-6 col-lg-3"><div class="card p-3"><div class="text-muted small">Total comprado</div><div class="stat-num">$ {{ comprado }}</div></div></div>
   <div class="col-12"><div class="card p-3" style="background:#0f2a44;color:#fff"><div class="small" style="color:var(--se-amber)">En caja (cobrado − comprado)</div><div class="stat-num">$ {{ caja }}</div></div></div>
 </div>

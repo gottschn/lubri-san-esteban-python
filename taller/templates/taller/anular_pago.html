@@ -1,0 +1,27 @@
+{% extends "taller/base.html" %}
+{# Anular un pago no lo borra: queda marcado y deja de contar #}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="card p-4">
+      <h1 class="h4 mb-3 form-head">Anular pago</h1>
+      <p class="mb-3"><strong>{{ pago.cliente }}</strong> · {{ pago.fecha|date:"d/m/Y" }} · {{ pago.get_medio_display }}
+        · <strong>$ {{ pago.monto|floatformat:"2g" }}</strong></p>
+      <div class="alert alert-warning small">
+        El pago no se borra: queda en el historial marcado como anulado, con tu usuario y el motivo.
+        Deja de contar y la deuda del cliente se recalcula sola. Usalo si se cargó dos veces o si rebotó una transferencia.
+      </div>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ form.motivo.id_for_label }}">{{ form.motivo.label }}</label>
+          {{ form.motivo }}
+          {% for e in form.motivo.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        <button class="btn btn-danger">Anular pago</button>
+        <a class="btn btn-link" href="{% url 'cliente_detalle' pago.cliente_id %}">Cancelar</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

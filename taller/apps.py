@@ -8,6 +8,10 @@ from django.db.models.signals import post_migrate
 TABLAS_CON_BORRADO = ["django_session", "auth_user_groups", "auth_user_user_permissions",
                       "auth_group_permissions"]
 
+# Tablas donde el usuario de la app solo puede AGREGAR filas (ni modificar ni borrar):
+# el registro de auditoría no se puede retocar ni desde la app.
+TABLAS_SOLO_AGREGAR = ["taller_auditoria"]
+
 
 def actualizar_roles(sender, **kwargs):
     """Después de cada `migrate`, vuelve a armar los roles: si se agrega un modelo nuevo
@@ -35,6 +39,8 @@ def permisos_postgres(sender, using="default", **kwargs):
         cursor.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {u}")
         for tabla in TABLAS_CON_BORRADO:
             cursor.execute(f"GRANT DELETE ON {conexion.ops.quote_name(tabla)} TO {u}")
+        for tabla in TABLAS_SOLO_AGREGAR:
+            cursor.execute(f"REVOKE UPDATE ON {conexion.ops.quote_name(tabla)} FROM {u}")
 
 
 class TallerConfig(AppConfig):
@@ -45,3 +51,4 @@ class TallerConfig(AppConfig):
         # post_migrate es una "señal": Django avisa cuando terminó de migrar.
         post_migrate.connect(actualizar_roles, sender=self)
         post_migrate.connect(permisos_postgres, sender=self)
+        from . import auditoria  # noqa: F401  registra las señales de login/logout

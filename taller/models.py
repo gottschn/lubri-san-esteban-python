@@ -68,10 +68,15 @@ class Cliente(BajaLogica):
                                 validators=[TELEFONO])
     direccion = models.CharField("Dirección", max_length=120, blank=True)
     email = models.EmailField(blank=True)
+    # Cupo de deuda: si una venta fiada lo supera, el sistema la frena (o pide autorización).
+    limite_credito = models.DecimalField("Límite de crédito", max_digits=12, decimal_places=2, default=0,
+                                         validators=[MinValueValidator(0)],
+                                         help_text="Deuda máxima permitida. 0 = sin límite.")
 
     class Meta(BajaLogica.Meta):
         abstract = False
         ordering = ["nombre"]
+        permissions = [("gestionar_credito", "Puede definir límites de crédito y autorizar excesos")]
 
     def __str__(self):
         # Así se muestra el cliente en listas desplegables, admin, etc.
@@ -191,12 +196,10 @@ class Compra(models.Model):
 
 
 class Venta(models.Model):
-    """Entrega de bidones a un cliente. Puede quedar pagada en el momento o en deuda
-    (fiado) hasta que se registra el cobro."""
+    """Entrega de bidones a un cliente. Lo que se cobra se registra aparte, como Pago:
+    el estado (pendiente, parcial, pagada) NO se guarda, se calcula (ver cuenta_corriente.py)."""
     fecha = models.DateTimeField("Fecha de entrega", default=timezone.now)
     cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name="ventas")
-    fecha_pago = models.DateField("Fecha de pago", null=True, blank=True,
-                                  help_text="Vacía = queda en deuda")
     vendedor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                  null=True, editable=False)
     # Anular NO borra la venta: queda marcada, con quién, cuándo y por qué.
@@ -210,10 +213,6 @@ class Venta(models.Model):
         # Permiso propio (además de add/change/delete/view que Django crea solo).
         # "delete_venta" se usa para ANULAR (ya no se borra nada).
         permissions = [("ver_reportes", "Puede ver los reportes")]
-
-    @property
-    def pagada(self):
-        return self.fecha_pago is not None
 
     @property
     def anulada(self):
@@ -251,6 +250,62 @@ class VentaItem(models.Model):
 
     def __str__(self):
         return f"{self.cantidad} x {self.producto.nombre}"
+
+
+class Pago(models.Model):
+    """Plata que entrega un cliente. Puede cubrir una venta entera, una parte, o varias.
+    Cómo se reparte entre sus ventas se CALCULA (primero la venta indicada, si hay; el resto,
+    de la más vieja a la más nueva), así nunca queda un saldo guardado que no coincida.
+    Lo que sobra queda a favor del cliente. Un pago no se borra: se anula."""
+    EFECTIVO, TRANSFERENCIA, OTRO = "EFECTIVO", "TRANSFERENCIA", "OTRO"
+    MEDIOS = [(EFECTIVO, "Efectivo"), (TRANSFERENCIA, "Transferencia"), (OTRO, "Otro")]
+
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name="pagos")
+    fecha = models.DateField(default=timezone.localdate)
+    monto = models.DecimalField(max_digits=12, decimal_places=2, validators=[PRECIO_POSITIVO])
+    medio = models.CharField("Medio de pago", max_length=15, choices=MEDIOS, default=EFECTIVO)
+    venta = models.ForeignKey(Venta, on_delete=models.PROTECT, null=True, blank=True, related_name="pagos",
+                              verbose_name="Aplicar primero a",
+                              help_text="Opcional. Si no se elige, cubre las ventas más viejas.")
+    observacion = models.CharField("Observación", max_length=200, blank=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                       blank=True, editable=False, related_name="pagos_registrados")
+    registrado_el = models.DateTimeField(default=timezone.now, editable=False)
+    anulada_el = models.DateTimeField("Anulado el", null=True, blank=True, editable=False)
+    anulada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                    blank=True, editable=False, related_name="pagos_anulados")
+    motivo_anulacion = models.CharField("Motivo de la anulación", max_length=200, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+        constraints = [models.CheckConstraint(condition=models.Q(monto__gt=0), name="pago_monto_positivo")]
+
+    @property
+    def anulada(self):
+        return self.anulada_el is not None
+
+    def __str__(self):
+        return f"Pago de {self.cliente} - {self.fecha:%d/%m/%Y} - $ {self.monto}"
+
+
+class Auditoria(models.Model):
+    """Registro de quién hizo qué, cuándo y desde dónde. Solo se agrega: no se edita ni se
+    borra (en PostgreSQL el usuario de la app ni siquiera tiene UPDATE sobre esta tabla)."""
+    fecha = models.DateTimeField(default=timezone.now, db_index=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                related_name="auditoria")
+    accion = models.CharField("Acción", max_length=30, db_index=True)
+    detalle = models.CharField(max_length=255, blank=True)
+    ip = models.GenericIPAddressField("IP", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+        verbose_name = "registro de auditoría"
+        verbose_name_plural = "auditoría"
+        default_permissions = ("view",)  # nadie puede agregar, cambiar ni borrar a mano
+
+    def __str__(self):
+        return f"{timezone.localtime(self.fecha):%d/%m/%Y %H:%M} {self.usuario or '-'} {self.accion}"
 
 
 class MovimientoStock(models.Model):

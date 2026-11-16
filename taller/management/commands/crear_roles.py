@@ -11,11 +11,13 @@ from django.core.management.base import BaseCommand
 ROLES = {
     # El dueño puede todo dentro de la app "taller", incluidos compras y reportes.
     "Dueño": "todos",
-    # El empleado atiende: carga clientes, registra ventas y cobros.
-    # No borra ni anula, no toca productos, precios, compras ni proveedores, y no ve reportes.
+    # El empleado atiende: carga clientes, registra ventas y pagos.
+    # No anula ni da de baja, no toca productos, precios, compras ni proveedores, no define
+    # límites de crédito, y no ve reportes ni auditoría.
     "Empleado": [
         "view_cliente", "add_cliente", "change_cliente",
-        "view_venta", "add_venta", "change_venta",   # change_venta = registrar cobros
+        "view_venta", "add_venta",
+        "view_pago", "add_pago",
         "view_producto",
     ],
 }

@@ -1,16 +1,17 @@
-{# Título + buscador + botón "Nuevo". Se incluye desde cada listado. #}
+{% comment %} Título + buscador + "Ver dados de baja" + botón "Nuevo". Se incluye desde cada listado.
+   El buscador conserva los demás filtros de la URL (estado, bajas, accion...) para cualquier listado. {% endcomment %}
 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
   <h1 class="h3 m-0">{{ titulo }}{% if ver_bajas %} <span class="badge bg-secondary align-middle fs-6">dados de baja</span>{% endif %}</h1>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
     <form method="get" class="d-flex gap-2">
-      {% if ver_bajas %}<input type="hidden" name="bajas" value="1">{% endif %}
-      <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Buscar...">
+      {% for clave, valores in request.GET.lists %}{% if clave != "q" and clave != "page" %}{% for valor in valores %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endfor %}{% endif %}{% endfor %}
+      <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Buscar..." aria-label="Buscar">
       <button class="btn btn-outline-secondary">Buscar</button>
     </form>
     {% if con_bajas %}
-      {% if ver_bajas %}<a class="btn btn-outline-secondary text-nowrap" href="?">Ver activos</a>
-      {% else %}<a class="btn btn-outline-secondary text-nowrap" href="?bajas=1">Ver dados de baja</a>{% endif %}
+      {% if ver_bajas %}<a class="btn btn-outline-secondary text-nowrap" href="{% querystring bajas=None page=None %}">Ver activos</a>
+      {% else %}<a class="btn btn-outline-secondary text-nowrap" href="{% querystring bajas='1' page=None %}">Ver dados de baja</a>{% endif %}
     {% endif %}
-    {% if puede_crear and not ver_bajas %}<a class="btn btn-primario text-nowrap" href="{{ url_nuevo }}">{{ texto_nuevo|default:"+ Nuevo" }}</a>{% endif %}
+    {% if puede_crear and not ver_bajas and url_nuevo %}<a class="btn btn-primario text-nowrap" href="{{ url_nuevo }}">{{ texto_nuevo|default:"+ Nuevo" }}</a>{% endif %}
   </div>
 </div>

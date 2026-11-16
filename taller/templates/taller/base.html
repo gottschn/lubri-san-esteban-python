@@ -36,7 +36,7 @@
                   font-size: 1.35rem; line-height: 1; text-transform: uppercase; letter-spacing: .02em; }
     .brand-sub { display: block; font-family: "Inter", sans-serif; font-size: .62rem; font-weight: 600;
                  color: var(--se-amber); letter-spacing: .25em; text-transform: uppercase; margin-top: 2px; }
-    .navbar .nav-link { color: rgba(255,255,255,.72); font-weight: 500; border-radius: 8px; padding: .45rem .8rem !important; }
+    .navbar .nav-link { color: rgba(255,255,255,.72); font-weight: 500; border-radius: 8px; padding: .45rem .65rem !important; }
     .navbar .nav-link:hover { color: #fff; }
     .navbar .nav-link.active { color: var(--se-navy); background: var(--se-amber); }
     .navbar-text { color: rgba(255,255,255,.7) !important; }
@@ -59,7 +59,7 @@
                       text-transform: uppercase; letter-spacing: .05em; border: 0; padding: .8rem .75rem; }
     .table td { border-color: var(--se-border); padding: .7rem .75rem; }
     .table-hover tbody tr:hover > * { background: #fff9ec; }
-    .card.table-responsive { overflow: hidden; }
+    .card.table-responsive { overflow-x: auto; }
     .patente { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; font-size: .85rem;
                background: #fff; border: 1.5px solid var(--se-navy); border-radius: 5px; padding: .1rem .45rem;
                border-top: 5px solid var(--se-navy-2); }
@@ -93,6 +93,8 @@
     .chip-ba { background: #e0f2fe; color: #075985; }
     .estado-pagada { background: #e3f5ec; color: #0b5c41; }
     .estado-deuda { background: #fdecea; color: #a8261b; }
+    .estado-parcial { background: #fff3dc; color: #8a5300; }
+    .estado-favor { background: #e0f2fe; color: #075985; }
     .filtros .btn { border-radius: 999px; }
     @media print { .navbar, .no-print, .alert { display: none !important; } body { background: #fff; }
                    .card { border: 0; box-shadow: none; } }
@@ -115,6 +117,9 @@
         <li class="nav-item"><a class="nav-link {% if url == 'inicio' %}active{% endif %}" href="{% url 'inicio' %}">Panel</a></li>
         <li class="nav-item"><a class="nav-link {% if 'venta' in url %}active{% endif %}" href="{% url 'venta_list' %}">Ventas</a></li>
         <li class="nav-item"><a class="nav-link {% if 'cliente' in url %}active{% endif %}" href="{% url 'cliente_list' %}">Clientes</a></li>
+        {% if perms.taller.view_pago %}
+        <li class="nav-item"><a class="nav-link {% if 'pago' in url %}active{% endif %}" href="{% url 'pago_list' %}">Pagos</a></li>
+        {% endif %}
         {% if perms.taller.view_compra %}
         <li class="nav-item"><a class="nav-link {% if 'compra' in url %}active{% endif %}" href="{% url 'compra_list' %}">Compras</a></li>
         <li class="nav-item"><a class="nav-link {% if 'proveedor' in url %}active{% endif %}" href="{% url 'proveedor_list' %}">Proveedores</a></li>
@@ -123,9 +128,15 @@
         {% if perms.taller.ver_reportes %}
         <li class="nav-item"><a class="nav-link {% if url == 'reportes' %}active{% endif %}" href="{% url 'reportes' %}">Reportes</a></li>
         {% endif %}
+        {% if perms.taller.view_auditoria %}
+        <li class="nav-item"><a class="nav-link {% if 'auditoria' in url %}active{% endif %}" href="{% url 'auditoria_list' %}">Auditoría</a></li>
+        {% endif %}
+        {% if user.is_superuser %}
+        <li class="nav-item"><a class="nav-link {% if 'usuario' in url %}active{% endif %}" href="{% url 'usuario_list' %}">Usuarios</a></li>
+        {% endif %}
       </ul>
       {% endwith %}
-      <span class="navbar-text me-3">{{ user.username }}{% if user.groups.first %} · {{ user.groups.first.name }}{% elif user.is_superuser %} · Admin{% endif %}</span>
+      <span class="navbar-text me-3 text-nowrap d-none d-xxl-inline">{{ user.username }}{% if user.groups.first %} · {{ user.groups.first.name }}{% elif user.is_superuser %} · Admin{% endif %}</span>
       {# En Django 5 el logout tiene que ser POST, por eso es un formulario #}
       <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}

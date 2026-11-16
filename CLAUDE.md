@@ -1,11 +1,15 @@
 # CLAUDE.md
 
 App web Django para el Lubricentro San Esteban (TP de la facultad): venta fiada de bidones de 5 L
-(bc = bidón color, ba = bidón de agua), compras a proveedores, stock con historial, login y roles.
+(bc = bidón color, ba = bidón de agua), compras a proveedores, stock con historial, pagos parciales,
+límite de crédito, auditoría, login y roles.
 
 **Antes de cambiar cualquier cosa, leer y respetar `BASES_DEL_SISTEMA.md`.** Lo más importante:
 
 - Nada se borra: baja lógica (`BajaLogica`) o anulación con motivo. Nunca `.delete()` ni `DeleteView`.
+- Deudas y estado de pago se CALCULAN en `taller/cuenta_corriente.py`; nunca guardar "pagada" ni "saldo".
+- Toda acción importante se audita con `auditar(request, ACCION, detalle)` (`taller/auditoria.py`).
+- El administrador se crea solo con `createsuperuser`; la app nunca crea ni modifica superusuarios.
 - El stock solo cambia con `Producto.mover_stock()`; nunca asignar `stock` directamente.
 - Todo admin hereda de `SinBorrarAdmin` / `SoloLecturaAdmin`.
 - Secretos solo en `.env`.
@@ -14,10 +18,11 @@ App web Django para el Lubricentro San Esteban (TP de la facultad): venta fiada 
 ## Comandos
 
 ```bash
-python manage.py test             # 77 tests; tienen que pasar antes de subir
+python manage.py test             # 100 tests; tienen que pasar antes de subir
 python manage.py makemigrations   # después de cambiar models.py
 python manage.py migrate          # también aplica roles y permisos de PostgreSQL
 python manage.py cargar_demo      # usuarios de prueba y datos del Excel
+python manage.py createsuperuser  # el administrador (única forma de crearlo)
 python manage.py verificar_stock  # el stock coincide con el historial
 python manage.py runserver
 ```
@@ -27,6 +32,8 @@ python manage.py runserver
 - `taller/models.py`: datos y reglas (stock, baja lógica, anulaciones)
 - `taller/views.py` + `taller/urls.py`: controladores y rutas
 - `taller/forms.py`: validaciones de formularios
+- `taller/cuenta_corriente.py`: deudas, estado de pago y reparto FIFO de pagos
+- `taller/auditoria.py`: registro de auditoría y señales de login
 - `taller/templates/taller/`: pantallas (Bootstrap 5)
 - `taller/admin.py`: panel /admin/ sin borrados
 - `taller/apps.py`: permisos de PostgreSQL después de `migrate`

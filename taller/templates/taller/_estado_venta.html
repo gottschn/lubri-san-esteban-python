@@ -1,0 +1,5 @@
+{# Estado de pago de una venta (se calcula en cuenta_corriente.py). Uso: include con v=venta #}
+{% if v.estado == "ANULADA" %}<span class="badge bg-secondary" title="{{ v.motivo_anulacion }}">Anulada{% if v.anulada_el %} {{ v.anulada_el|date:"d/m" }}{% endif %}</span>
+{% elif v.estado == "PAGADA" %}<span class="badge estado-pagada">Pagada</span>
+{% elif v.estado == "PARCIAL" %}<span class="badge estado-parcial" title="Pagado $ {{ v.pagado|floatformat:"2g" }}">Parcial · debe $ {{ v.saldo|floatformat:"2g" }}</span>
+{% else %}<span class="badge estado-deuda">Pendiente</span>{% endif %}

@@ -30,7 +30,7 @@ def cargar_env(ruta):
 cargar_env(BASE_DIR / ".env")
 
 # Si no hay variable, se usan valores de desarrollo (sirven para la PC propia y los tests).
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-solo-para-desarrollo")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or "django-insecure-solo-para-desarrollo"
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
 

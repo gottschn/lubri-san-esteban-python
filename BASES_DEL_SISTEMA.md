@@ -16,15 +16,17 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 | Qué | Cómo se "elimina" | Campos |
 |-----|-------------------|--------|
 | Cliente, Proveedor, Producto | **Baja lógica** (se puede reactivar) | `activo`, `fecha_baja`, `baja_por`, `motivo_baja` |
-| Venta, Compra | **Anulación** con motivo (no se reactiva) | `anulada_el`, `anulada_por`, `motivo_anulacion` |
+| Venta, Compra, Pago | **Anulación** con motivo (no se reactiva) | `anulada_el`, `anulada_por`, `motivo_anulacion` |
 | VentaItem, MovimientoStock | No se tocan: dependen de su venta o producto | — |
-| Usuarios de Django | Se desactivan (destildar "Activo") | `is_active` |
+| Auditoria | Solo se agrega: nadie la edita, anula ni borra | — |
+| Usuarios | Se desactivan desde **Usuarios** (no pueden entrar; su historial queda) | `is_active` |
 
-- 🧪 Todo modelo nuevo de `taller` hereda de `BajaLogica` **o** tiene anulación (`anulada_el`).
+- 🧪 Todo modelo nuevo de `taller` hereda de `BajaLogica` **o** tiene anulación (`anulada_el`)
+  (excepciones justificadas en el test: renglones, historial de stock y auditoría).
 - El motivo es obligatorio (mínimo 5 caracteres) y se guarda el usuario que lo hizo.
 - Los listados muestran solo activos (`Modelo.objects.activos()`); los dados de baja se ven con "Ver dados de baja".
 - Los formularios nuevos solo ofrecen registros activos en sus listas desplegables.
-- Las ventas y compras anuladas **no suman** en totales, deudas ni reportes (`vigentes()` en `views.py`).
+- Las ventas, compras y pagos anulados **no suman** en totales, deudas ni reportes.
 - Nunca usar `.delete()`, `on_delete=CASCADE` hacia datos del negocio, ni `DeleteView`.
   Las relaciones entre datos del negocio usan `on_delete=PROTECT`.
 
@@ -39,6 +41,8 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
   aunque el código intentara borrar, la base lo rechaza.
 - Excepción: las tablas de sesiones y de relaciones usuario/grupo/permiso
   (`TABLAS_CON_BORRADO` en `taller/apps.py`), que Django necesita para funcionar (logout, editar roles).
+- 🧪 (GitHub Actions) En `taller_auditoria` la app solo puede **agregar** (sin UPDATE): el registro no se puede retocar
+  (`TABLAS_SOLO_AGREGAR` en `taller/apps.py`).
 - Los permisos se aplican solos después de cada `migrate` (señal `post_migrate`). No otorgarlos a mano.
 
 ---
@@ -57,11 +61,25 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 3. Validaciones de datos
+## 3. Pagos, deudas y crédito
+
+- 🧪 La deuda y el estado de cada venta (PENDIENTE, PARCIAL, PAGADA) **no se guardan**: se calculan
+  en `taller/cuenta_corriente.py` a partir de ventas y pagos vigentes. Nunca agregar un campo "pagada"
+  ni "saldo".
+- 🧪 Reparto de un pago: primero la venta indicada ("Aplicar primero a"), después las ventas más viejas
+  (FIFO). Lo que sobra queda **a favor** del cliente y cubre sus próximas ventas.
+- 🧪 Un pago es mayor a 0, no puede ser futuro, ni anterior a la venta a la que se aplica, ni aplicarse
+  a una venta de otro cliente o anulada.
+- 🧪 Anular una venta pagada no pierde la plata: queda a favor del cliente. Si se le devolvió, se anula el pago.
+- 🧪 "Cobrada en el momento" = un `Pago` por el total aplicado a esa venta.
+- 🧪 **Límite de crédito** (`Cliente.limite_credito`, 0 = sin límite): una venta fiada que lo supera se
+  rechaza. Con el permiso `gestionar_credito` (Dueño) se puede autorizar tildando la casilla, y queda en
+  la auditoría (`LIMITE_SUPERADO`). Solo ese permiso ve y cambia el límite.
+
+## 4. Validaciones de datos
 
 - 🧪 Precios y totales mayores a 0 (`PRECIO_POSITIVO`).
 - 🧪 Ninguna fecha de venta, compra o cobro puede ser futura.
-- 🧪 Un cobro no puede ser anterior a la entrega.
 - 🧪 Nombres de cliente y proveedor únicos sin importar mayúsculas (`iexact`), incluidos los dados de baja.
 - 🧪 Teléfono: solo números, espacios, `+`, `-` y paréntesis.
 - Las validaciones van en el **modelo o el form**, nunca solo en el template (HTML se puede saltear).
@@ -69,12 +87,18 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 4. Usuarios, roles y permisos
+## 5. Usuarios, roles y permisos
 
 | Rol | Puede |
 |-----|-------|
-| Dueño | Todo, incluidos reportes, compras, bajas y anulaciones |
-| Empleado | Ver y cargar clientes y ventas, cobrar, ver productos |
+| Administrador | Gestionar usuarios (Usuarios) y entrar a /admin/. **Se crea solo desde la base** |
+| Dueño | Todo lo del negocio: reportes, compras, bajas, anulaciones, límites de crédito, auditoría |
+| Empleado | Ver y cargar clientes y ventas, registrar pagos, ver productos |
+
+- 🧪 El **administrador** (superusuario) se crea **únicamente** con `python manage.py createsuperuser`.
+  Ni la app, ni /admin/, ni `cargar_demo` pueden crear otro administrador o modificar uno existente.
+- 🧪 Solo el administrador ve **Usuarios**: crea Dueños y Empleados, cambia rol y contraseña, desactiva
+  y reactiva. Todo queda en la auditoría.
 
 - 🧪 Todas las vistas requieren login (`AccesoMixin`); sin permiso → página 403.
 - Los permisos usan los de Django (`taller.add_venta`, `taller.ver_reportes`, ...) mediante `ConPermiso`.
@@ -85,7 +109,15 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 5. Configuración y secretos
+## 6. Auditoría
+
+- 🧪 Se registran: login, logout, login fallido (sin la contraseña), altas, modificaciones, bajas,
+  reactivaciones, ventas, pagos, compras, anulaciones, ajustes de stock, límites superados y cambios de usuarios.
+- Cada registro guarda usuario, acción, detalle, fecha y IP. Se agrega con `auditar(request, ACCION, detalle)`
+  (`taller/auditoria.py`); las clases base (`AltaBase`, `ModificacionBase`, `BajaBase`, `ReactivarBase`) ya lo hacen.
+- 🧪 Solo el Dueño la ve (`view_auditoria`); no existen permisos para agregarla, cambiarla ni borrarla.
+
+## 7. Configuración y secretos
 
 - La clave secreta, el modo debug y las contraseñas de la base van en `.env`, **nunca en el código**
   ni en GitHub. `.env.example` muestra las variables sin valores reales.
@@ -96,7 +128,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 6. Arquitectura y código
+## 8. Arquitectura y código
 
 - Patrón MVC (Django lo llama MTV): reglas de negocio en `models.py`, decisiones en `views.py`,
   validaciones de formularios en `forms.py`, presentación en `templates/`. Los templates no deciden nada.
@@ -108,16 +140,17 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 ---
 
-## 7. Cambios en la base de datos
+## 9. Cambios en la base de datos
 
 - Nunca editar una migración ya aplicada: se crea una nueva con `python manage.py makemigrations`.
 - 🧪 GitHub Actions verifica que no falten migraciones (`makemigrations --check`).
-- Si una migración cambia datos existentes, usar `RunPython` (ver `0004_saldo_inicial_historial.py`).
+- Si una migración cambia datos existentes, usar `RunPython` con vuelta atrás
+  (ver `0004_saldo_inicial_historial.py` y `0007_cobros_a_pagos.py`).
 
 ---
 
-## 8. Tests
+## 10. Tests
 
 - Cada regla nueva o bug corregido lleva su test en `taller/tests.py`.
-- Antes de subir: `python manage.py test` (77 tests). GitHub Actions los corre con SQLite y con
+- Antes de subir: `python manage.py test` (100 tests). GitHub Actions los corre con SQLite y con
   PostgreSQL, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.

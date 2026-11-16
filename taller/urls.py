@@ -32,12 +32,27 @@ urlpatterns = [
     path("compras/<int:pk>/editar/", views.CompraUpdate.as_view(), name="compra_update"),
     path("compras/<int:pk>/anular/", views.CompraAnular.as_view(), name="compra_anular"),
 
-    # Ventas: no se editan ni se borran; se cobran o se anulan (quedan registradas).
+    # Ventas: no se editan ni se borran; se anulan (quedan registradas). "Cobrar" abre un pago.
     path("ventas/", views.VentaList.as_view(), name="venta_list"),
     path("ventas/nueva/", views.VentaCreate.as_view(), name="venta_create"),
     path("ventas/<int:pk>/", views.VentaRemito.as_view(), name="venta_remito"),
     path("ventas/<int:pk>/cobrar/", views.VentaCobrar.as_view(), name="venta_cobrar"),
     path("ventas/<int:pk>/anular/", views.VentaAnular.as_view(), name="venta_anular"),
 
+    # Pagos: pueden ser parciales o cubrir varias ventas. No se borran: se anulan.
+    path("pagos/", views.PagoList.as_view(), name="pago_list"),
+    path("pagos/nuevo/", views.PagoCreate.as_view(), name="pago_create"),
+    path("pagos/<int:pk>/anular/", views.PagoAnular.as_view(), name="pago_anular"),
+
     path("reportes/", views.ReportesView.as_view(), name="reportes"),
+    path("auditoria/", views.AuditoriaList.as_view(), name="auditoria_list"),
+
+    # Usuarios: solo el administrador. El administrador mismo se crea desde la base
+    # (python manage.py createsuperuser), nunca desde acá.
+    path("usuarios/", views.UsuarioList.as_view(), name="usuario_list"),
+    path("usuarios/nuevo/", views.UsuarioCreate.as_view(), name="usuario_create"),
+    path("usuarios/<int:pk>/editar/", views.UsuarioUpdate.as_view(), name="usuario_update"),
+    path("usuarios/<int:pk>/clave/", views.UsuarioClave.as_view(), name="usuario_clave"),
+    path("usuarios/<int:pk>/baja/", views.UsuarioBaja.as_view(), name="usuario_baja"),
+    path("usuarios/<int:pk>/reactivar/", views.UsuarioReactivar.as_view(), name="usuario_reactivar"),
 ]

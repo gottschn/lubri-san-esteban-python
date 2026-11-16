@@ -1,10 +1,10 @@
 """
 Comando propio: `python manage.py cargar_demo`
-Crea los roles, tres usuarios de prueba y carga los DATOS REALES del Excel
-(clientes, proveedores, compras, entregas y cobros), que están en datos_excel.py.
-  admin    / admin1234     -> superusuario (todo, incluido /admin/)
+Crea los roles, dos usuarios de prueba y carga los DATOS REALES del Excel
+(clientes, proveedores, compras, entregas y pagos), que están en datos_excel.py.
   dueno    / dueno1234     -> rol Dueño
   empleado / empleado1234  -> rol Empleado
+El ADMINISTRADOR no se crea acá: solo desde la base, con `python manage.py createsuperuser`.
 Si la base ya tiene ventas, no vuelve a cargar los datos (no duplica).
 """
 from datetime import date, datetime, time
@@ -17,7 +17,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from taller.views import pesos
-from taller.models import Cliente, Compra, MovimientoStock, Producto, Proveedor, Venta, VentaItem
+from taller.models import Cliente, Compra, MovimientoStock, Pago, Producto, Proveedor, Venta, VentaItem
 
 from . import datos_excel as datos
 
@@ -36,13 +36,12 @@ class Command(BaseCommand):
         self.resumen()
 
     def crear_usuarios(self):
-        if not User.objects.filter(username="admin").exists():
-            User.objects.create_superuser("admin", "", "admin1234")
         for usuario, clave, rol in [("dueno", "dueno1234", "Dueño"), ("empleado", "empleado1234", "Empleado")]:
             if not User.objects.filter(username=usuario).exists():
                 u = User.objects.create_user(usuario, password=clave)
                 u.groups.add(Group.objects.get(name=rol))
-        self.stdout.write("Usuarios: admin/admin1234 · dueno/dueno1234 · empleado/empleado1234")
+        self.stdout.write("Usuarios: dueno/dueno1234 · empleado/empleado1234 "
+                          "(el administrador se crea con: python manage.py createsuperuser)")
 
     def cargar_datos(self):
         # Productos: el bidón 5 L tiene el stock; bc y ba salen de él.
@@ -81,21 +80,23 @@ class Command(BaseCommand):
             else:
                 cliente, _entrega, codigo, cant, precio, pago = fila
                 venta = Venta.objects.create(
-                    cliente=clientes[cliente], fecha=timezone.make_aware(datetime.combine(dia, time(12))),
-                    fecha_pago=date.fromisoformat(pago) if pago else None)
+                    cliente=clientes[cliente], fecha=timezone.make_aware(datetime.combine(dia, time(12))))
                 item = VentaItem.objects.create(venta=venta, producto=por_codigo[codigo], cantidad=cant,
                                                 precio_unitario=Decimal(precio))
+                if pago:  # en el Excel cada entrega se pagaba entera: un pago por el total, aplicado a ella
+                    Pago.objects.create(cliente=venta.cliente, fecha=date.fromisoformat(pago), monto=item.subtotal,
+                                        medio=Pago.OTRO, venta=venta, observacion="Cobro de la planilla")
                 item.producto.mover_stock(-cant, MovimientoStock.VENTA, venta=venta, fecha=venta.fecha,
                                           detalle=f"Venta #{venta.pk} a {cliente}: {cant} {item.producto.nombre}")
 
     def resumen(self):
         bidon = Producto.objects.get(nombre="Bidón 5 L")
-        items = VentaItem.objects.all()
-        entregado = sum((i.subtotal for i in items), Decimal("0"))
-        deuda = sum((i.subtotal for i in items.filter(venta__fecha_pago__isnull=True)), Decimal("0"))
+        entregado = sum((i.subtotal for i in VentaItem.objects.all()), Decimal("0"))
+        cobrado = sum((p.monto for p in Pago.objects.all()), Decimal("0"))
+        deuda = entregado - cobrado
         comprado = sum((c.total for c in Compra.objects.all()), Decimal("0"))
         self.stdout.write(self.style.SUCCESS(
             f"Datos del Excel cargados: {Cliente.objects.count()} clientes, {Compra.objects.count()} compras, "
             f"{Venta.objects.count()} ventas.\n"
             f"Bidones en stock: {bidon.stock} · Entregado: $ {entregado} · Deuda: $ {deuda} · "
-            f"Comprado: $ {comprado} · Caja: $ {entregado - deuda - comprado}"))
+            f"Comprado: $ {comprado} · Caja: $ {cobrado - comprado}"))

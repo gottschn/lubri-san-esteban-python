@@ -11,7 +11,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, User
 
-from .models import Cliente, Compra, MovimientoStock, Producto, Proveedor, Venta, VentaItem
+from .models import Auditoria, Cliente, Compra, MovimientoStock, Pago, Producto, Proveedor, Venta, VentaItem
 
 admin.site.disable_action("delete_selected")
 
@@ -45,7 +45,7 @@ class VentaItemInline(admin.TabularInline):
 
 @admin.register(Venta)
 class VentaAdmin(SoloLecturaAdmin):
-    list_display = ["id", "fecha", "cliente", "fecha_pago", "anulada_el"]
+    list_display = ["id", "fecha", "cliente", "anulada_el"]
     list_filter = ["cliente"]
     inlines = [VentaItemInline]
 
@@ -59,6 +59,19 @@ class CompraAdmin(SoloLecturaAdmin):
 class MovimientoStockAdmin(SoloLecturaAdmin):
     list_display = ["fecha", "producto", "tipo", "cantidad", "stock_resultante", "usuario"]
     list_filter = ["tipo", "producto"]
+
+
+@admin.register(Pago)
+class PagoAdmin(SoloLecturaAdmin):
+    list_display = ["fecha", "cliente", "monto", "medio", "venta", "anulada_el"]
+    list_filter = ["medio"]
+
+
+@admin.register(Auditoria)
+class AuditoriaAdmin(SoloLecturaAdmin):
+    list_display = ["fecha", "usuario", "accion", "detalle", "ip"]
+    list_filter = ["accion"]
+    search_fields = ["detalle", "usuario__username"]
 
 
 @admin.register(Producto)
@@ -84,8 +97,18 @@ admin.site.unregister(Group)
 
 @admin.register(User)
 class UsuarioAdmin(UserAdmin):
+    """El administrador (superusuario) se crea SOLO desde la base, con
+    `python manage.py createsuperuser`. Desde acá nadie puede volver administrador a otro
+    usuario ni tocar a un administrador; los usuarios comunes se gestionan desde la app."""
+    readonly_fields = ["is_superuser", "last_login", "date_joined"]
+
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.is_superuser and obj != request.user:
+            return False
+        return super().has_change_permission(request, obj)
 
 
 @admin.register(Group)

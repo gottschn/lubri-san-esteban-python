@@ -5,8 +5,12 @@ Sistema de gestión para la venta de bidones a lubricentros y comercios.
 - **Login con roles**: Dueño y Empleado (permisos distintos).
 - **ABM** de clientes, proveedores, productos y compras, con buscador y paginación.
 - **Ventas** con varios renglones, precio de lista o acordado con el cliente.
-- **Cobros y deudas**: cada venta queda pagada o en deuda; se registra el cobro después.
-- **Cuenta corriente** de cada cliente: entregas, cobrado y deuda.
+- **Pagos parciales**: un pago puede cubrir parte de una venta, varias, o quedar a favor del cliente.
+  El estado de cada venta (pendiente, parcial, pagada) se calcula, no se guarda.
+- **Cuenta corriente** de cada cliente: debe, haber y saldo, como un extracto.
+- **Límite de crédito** por cliente: el empleado no puede pasarlo; el dueño puede autorizarlo.
+- **Auditoría**: quién hizo qué, cuándo y desde qué IP (solo dueño, nadie puede editarla).
+- **Usuarios**: el administrador da de alta Dueños y Empleados desde la app.
 - **Stock automático**: compras suman, ventas restan. bc y ba salen del mismo bidón 5 L.
 - **Remito imprimible** de cada venta.
 - **Reportes** (solo dueño): entregado, cobrado, deuda, comprado, caja y mes a mes.
@@ -24,7 +28,8 @@ python -m venv venv
 venv\Scripts\activate          # Linux/Mac: source venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate       # crea la base (las migraciones ya vienen)
-python manage.py cargar_demo   # roles, usuarios y datos del Excel
+python manage.py cargar_demo   # roles, usuarios de prueba y datos del Excel
+python manage.py createsuperuser   # el ADMINISTRADOR: solo se crea así, desde la base
 python manage.py runserver
 ```
 
@@ -32,9 +37,12 @@ Abrir http://127.0.0.1:8000
 
 | Usuario  | Contraseña   | Rol |
 |----------|--------------|-----|
-| admin    | admin1234    | Superusuario (incluye /admin/) |
+| (el que crees con `createsuperuser`) | (la tuya) | Administrador: gestiona usuarios y entra a /admin/ |
 | dueno    | dueno1234    | Dueño |
 | empleado | empleado1234 | Empleado |
+
+El administrador **no** se puede crear ni modificar desde la app ni desde /admin/: solo desde la base.
+Los demás usuarios los crea el administrador en **Usuarios** (con rol, cambio de contraseña y desactivación).
 
 Para empezar de cero: borrar `db.sqlite3` y volver a correr `migrate` y `cargar_demo`.
 
@@ -80,7 +88,7 @@ para asistentes de IA.
 python manage.py test
 ```
 
-77 pruebas en `taller/tests.py` (pasan en SQLite y en PostgreSQL), incluida una que verifica que la carga del Excel da
+100 pruebas en `taller/tests.py` (pasan en SQLite y en PostgreSQL), incluida una que verifica que la carga del Excel da
 los mismos totales: 824 bidones en stock, $ 1.322.500 entregado, $ 172.000 de deuda,
 $ 936.084 comprado y $ 214.416 en caja.
 
@@ -97,8 +105,11 @@ lubricentro/
 ├── manage.py
 ├── config/                 settings.py, urls.py
 └── taller/
-    ├── models.py           MODELO: Cliente, Proveedor, Producto, Compra, Venta, VentaItem
-    ├── views.py            CONTROLADOR: ABM, ventas, cobros, reportes, permisos
+    ├── models.py           MODELO: Cliente, Proveedor, Producto, Compra, Venta, VentaItem,
+    │                       Pago, MovimientoStock, Auditoria
+    ├── cuenta_corriente.py cálculo de deudas y estado de pago (FIFO, sin datos guardados)
+    ├── auditoria.py        registro de auditoría y señales de login/logout
+    ├── views.py            CONTROLADOR: ABM, ventas, pagos, usuarios, reportes, permisos
     ├── urls.py             rutas
     ├── forms.py            formularios y validaciones
     ├── tests.py            pruebas automáticas

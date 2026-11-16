@@ -36,7 +36,10 @@
           <div class="text-muted small">Estado</div>
           {% if object.anulada %}<span class="badge bg-secondary">ANULADA el {{ object.anulada_el|date:"d/m/Y" }}</span>
           <div class="small text-muted mt-1">{{ object.motivo_anulacion }}</div>
-          {% elif object.pagada %}<span class="badge estado-pagada">Pagado el {{ object.fecha_pago|date:"d/m/Y" }}</span>{% else %}<span class="badge estado-deuda">Pendiente de pago</span>{% endif %}
+          {% else %}{% include "taller/_estado_venta.html" with v=object %}
+          {% if object.pagado and object.saldo > 0 %}<div class="small text-muted mt-1">Pagado $ {{ object.pagado|floatformat:"2g" }}</div>{% endif %}
+          {% if object.saldo > 0 and puede_cobrar %}<div class="mt-2 d-print-none"><a class="btn btn-sm btn-primario" href="{% url 'venta_cobrar' object.pk %}?volver={{ request.path|urlencode }}">Cobrar</a></div>{% endif %}
+          {% endif %}
         </div>
         <div class="col-sm-3">
           <div class="text-muted small">Atendió</div>

@@ -39,14 +39,15 @@
   <div class="col-lg-7">
     <div class="card table-responsive h-100">
       <div class="p-3"><h2 class="h5 m-0">Clientes con deuda</h2>
-        <div class="text-muted small">Entregas sin cobrar, de mayor a menor.</div></div>
+        <div class="text-muted small">Entregas sin cubrir (o cubiertas en parte), de mayor a menor.</div></div>
       <table class="table align-middle">
         <thead><tr><th>Cliente</th><th>Teléfono</th><th>Debe desde</th><th class="text-end">Entregas</th><th class="text-end">Deuda</th></tr></thead>
         <tbody>
         {% for d in deudores %}
           <tr>
-            <td><a href="{% url 'cliente_detalle' d.venta__cliente__pk %}" class="fw-semibold text-decoration-none">{{ d.venta__cliente__nombre }}</a></td>
-            <td>{{ d.venta__cliente__telefono|default:"-" }}</td>
+            <td><a href="{% url 'cliente_detalle' d.cliente.pk %}" class="fw-semibold text-decoration-none">{{ d.cliente.nombre }}</a>
+              {% if d.excedido %}<div class="small text-danger">Pasó su límite de $ {{ d.cliente.limite_credito|floatformat:"2g" }}</div>{% endif %}</td>
+            <td>{{ d.cliente.telefono|default:"-" }}</td>
             <td>{{ d.desde|date:"d/m/Y" }}</td>
             <td class="text-end">{{ d.entregas }}</td>
             <td class="text-end fw-semibold" style="color:#a8261b">$ {{ d.deuda|floatformat:"2g" }}</td>
@@ -81,7 +82,7 @@
     {% for v in ultimas_ventas %}
       <tr><td>{{ v.fecha|date:"d/m/Y" }}</td><td>{{ v.cliente }}</td>
           <td>{% for i in v.items.all %}<span class="chip chip-{{ i.producto.codigo }} me-1">{{ i.cantidad }} {{ i.producto.codigo|default:i.producto.nombre }}</span>{% endfor %}</td>
-          <td>{% if v.pagada %}<span class="badge estado-pagada">Pagada</span>{% else %}<span class="badge estado-deuda">Deuda</span>{% endif %}</td>
+          <td>{% include "taller/_estado_venta.html" %}</td>
           <td class="text-end">$ {{ v.total|floatformat:"2g" }}</td></tr>
     {% empty %}
       <tr><td colspan="5" class="text-muted text-center py-4">Todavía no hay ventas.</td></tr>

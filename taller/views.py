@@ -33,10 +33,17 @@ from django.views import View
 from django.views.generic import (CreateView, DetailView, FormView, ListView, TemplateView,
                                   UpdateView)
 
-from .forms import (AnulacionForm, BajaForm, ClienteForm, CobroForm, CompraForm, ProductoForm, ProveedorForm,
-                    VentaForm, VentaItemFormSet)
-from .models import (Cliente, Compra, MovimientoStock, Producto, Proveedor, StockInsuficiente, Venta,
-                     VentaItem)
+from django.contrib.auth.mixins import UserPassesTestMixin
+from django.contrib.auth.models import User
+from django.db.models import OuterRef, Subquery
+from django.db.models.functions import Coalesce
+
+from . import cuenta_corriente as cc
+from .auditoria import ACCIONES, auditar
+from .forms import (AnulacionForm, BajaForm, ClienteForm, CompraForm, PagoForm, ProductoForm, ProveedorForm,
+                    UsuarioClaveForm, UsuarioCrearForm, UsuarioEditarForm, VentaForm, VentaItemFormSet)
+from .models import (Auditoria, Cliente, Compra, MovimientoStock, Pago, Producto, Proveedor, StockInsuficiente,
+                     Venta, VentaItem)
 
 DOS = Decimal("0.01")
 # cantidad * precio, calculado por la base de datos (para sumar importes con Sum()).
@@ -58,6 +65,16 @@ def plata(valor):
 def pesos(valor):
     """Importe formateado para mensajes: 1322500 -> '$ 1.322.500,00'."""
     return "$ " + number_format(plata(valor), 2, force_grouping=True)
+
+
+def volver_seguro(request, defecto):
+    """A dónde volver después de una acción (?volver=...). Solo se aceptan direcciones de este
+    mismo sitio: si no, alguien podría armar un link que, tras cobrar, lleve a una página falsa."""
+    url = request.POST.get("volver") or request.GET.get("volver")
+    if url and url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()},
+                                               require_https=request.is_secure()):
+        return url
+    return defecto
 
 
 # ---------- Clases base reutilizables ----------
@@ -131,12 +148,28 @@ class FormularioBase(ConPermiso, SuccessMessageMixin):
         return ctx
 
 
-class AltaBase(FormularioBase, CreateView):
+class AuditadoMixin:
+    """Deja asentada en la auditoría cada alta o modificación hecha con las clases base.
+    Cada vista puede cambiar la acción o el detalle (CompraCreate usa "NUEVA_COMPRA")."""
+    accion_auditoria = ""
+
+    def detalle_auditoria(self):
+        return f"{self.model._meta.verbose_name.capitalize()}: {self.object}"
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        auditar(self.request, self.accion_auditoria, self.detalle_auditoria())
+        return respuesta
+
+
+class AltaBase(AuditadoMixin, FormularioBase, CreateView):
     accion = "add"
+    accion_auditoria = "ALTA"
 
 
-class ModificacionBase(FormularioBase, UpdateView):
+class ModificacionBase(AuditadoMixin, FormularioBase, UpdateView):
     accion = "change"
+    accion_auditoria = "MODIFICACION"
 
 
 class BajaBase(ConPermiso, FormView):
@@ -181,6 +214,8 @@ class BajaBase(ConPermiso, FormView):
             messages.error(self.request, problema)
         elif self.object.activo:
             self.object.dar_de_baja(self.request.user, form.cleaned_data["motivo"])
+            auditar(self.request, "BAJA", f"{self.model._meta.verbose_name.capitalize()}: {self.object} "
+                                          f"({form.cleaned_data['motivo']})")
             messages.success(self.request, f"{self.object} dado de baja. Podés reactivarlo desde \"Ver dados de baja\".")
         return redirect(self.success_url)
 
@@ -193,19 +228,28 @@ class ReactivarBase(ConPermiso, View):
         objeto = get_object_or_404(self.model, pk=pk)
         if not objeto.activo:
             objeto.reactivar()
+            auditar(request, "REACTIVACION", f"{self.model._meta.verbose_name.capitalize()}: {objeto}")
             messages.success(request, f"{objeto} reactivado.")
         return redirect(self.success_url)
 
 
 # ---------- Panel ----------
 
-def deuda_por_cliente():
-    """Ventas sin cobrar agrupadas por cliente: cuánto debe y desde cuándo."""
-    return (vigentes().filter(venta__fecha_pago__isnull=True)
-            .values("venta__cliente__pk", "venta__cliente__nombre", "venta__cliente__telefono")
-            .annotate(deuda=Sum(SUBTOTAL), desde=Min("venta__fecha"),
-                      entregas=Count("venta", distinct=True))
-            .order_by("-deuda"))
+def deudores():
+    """Clientes que deben, de mayor a menor: cuánto, desde cuándo, cuántas entregas sin cubrir
+    y si pasaron su límite de crédito."""
+    cuentas = {cid: c for cid, c in cc.calcular_cuentas().items() if c.deuda > 0}
+    pendientes = {vid: cid for cid, c in cuentas.items() for vid, e in c.ventas.items() if e.saldo > 0}
+    fechas = dict(Venta.objects.filter(pk__in=pendientes).values_list("pk", "fecha"))
+    clientes = Cliente.objects.in_bulk(cuentas)
+    lista = []
+    for cid, cuenta in cuentas.items():
+        mias = [fechas[vid] for vid, c in pendientes.items() if c == cid]
+        cliente = clientes[cid]
+        lista.append({"cliente": cliente, "deuda": cuenta.deuda, "desde": min(mias) if mias else None,
+                      "entregas": len(mias),
+                      "excedido": bool(cliente.limite_credito) and cuenta.deuda > cliente.limite_credito})
+    return sorted(lista, key=lambda d: -d["deuda"])
 
 
 class InicioView(LoginRequiredMixin, TemplateView):
@@ -215,18 +259,19 @@ class InicioView(LoginRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         hoy = timezone.localdate()
         del_mes = vigentes().filter(venta__fecha__year=hoy.year, venta__fecha__month=hoy.month)
-        deudores = list(deuda_por_cliente())
+        lista = deudores()
         ctx.update(
             # Stock de los productos de los que salen otros (el bidón 5 L).
             stock_bidones=Producto.objects.filter(variantes__isnull=False).distinct()
                                           .aggregate(t=Sum("stock"))["t"] or 0,
-            deuda_total=plata(sum(d["deuda"] for d in deudores)),
+            deuda_total=plata(sum(d["deuda"] for d in lista)),
             vendido_mes=plata(del_mes.aggregate(t=Sum(SUBTOTAL))["t"]),
             unidades_mes=del_mes.aggregate(t=Sum("cantidad"))["t"] or 0,
-            deudores=deudores,
+            deudores=lista,
+            excedidos=[d for d in lista if d["excedido"]],
             stock_bajo=[p for p in Producto.objects.filter(stock_de__isnull=True, stock_minimo__gt=0) if p.stock_bajo],
-            ultimas_ventas=Venta.objects.filter(anulada_el__isnull=True).select_related("cliente")
-                                        .prefetch_related("items__producto")[:6],
+            ultimas_ventas=cc.con_estado(Venta.objects.filter(anulada_el__isnull=True).select_related("cliente")
+                                         .prefetch_related("items__producto")[:6]),
         )
         return ctx
 
@@ -239,14 +284,10 @@ class ClienteList(ListadoBase):
 
     def get_queryset(self):
         # Totales por cliente calculados por la base de datos (annotate = una columna extra).
-        vigente = Q(ventas__anulada_el__isnull=True)  # las ventas anuladas no suman
-        subtotal = ExpressionWrapper(F("ventas__items__cantidad") * F("ventas__items__precio_unitario"),
-                                     output_field=DecimalField(max_digits=14, decimal_places=2))
-        return super().get_queryset().annotate(
-            bidones=Sum("ventas__items__cantidad", filter=vigente),
-            entregado=Sum(subtotal, filter=vigente),
-            deuda=Sum(subtotal, filter=vigente & Q(ventas__fecha_pago__isnull=True)),
-        ).order_by("nombre")  # con annotate hay que repetir el orden
+        bidones = (vigentes().filter(venta__cliente=OuterRef("pk")).values("venta__cliente")
+                   .annotate(t=Sum("cantidad")).values("t"))
+        return cc.anotar_saldos(super().get_queryset()).annotate(
+            bidones=Coalesce(Subquery(bidones), 0)).order_by("nombre")  # con annotate hay que repetir el orden
 
 
 class ClienteDetalle(ConPermiso, DetailView):
@@ -257,19 +298,51 @@ class ClienteDetalle(ConPermiso, DetailView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        items = vigentes().filter(venta__cliente=self.object)
-        entregado = plata(items.aggregate(t=Sum(SUBTOTAL))["t"])
-        deuda = plata(items.filter(venta__fecha_pago__isnull=True).aggregate(t=Sum(SUBTOTAL))["t"])
+        cliente = self.object
+        cuenta = cc.cuenta_de(cliente)
+        ventas = cc.con_estado(cliente.ventas.select_related("cliente").prefetch_related("items__producto"))
+        pagos = list(cliente.pagos.select_related("venta", "registrado_por"))
+
+        # Cuenta corriente: ventas (debe) y pagos (haber) en orden, con el saldo que iba quedando.
+        movimientos = [{"fecha": timezone.localtime(v.fecha).date(), "orden": 0, "detalle": f"Venta #{v.pk}",
+                        "debe": v.total, "haber": None, "url": reverse("venta_remito", args=[v.pk])}
+                       for v in ventas if not v.anulada]
+        movimientos += [{"fecha": p.fecha, "orden": 1, "detalle": f"Pago ({p.get_medio_display().lower()})"
+                         + (f" · {p.observacion}" if p.observacion else ""), "debe": None, "haber": p.monto}
+                        for p in pagos if not p.anulada]
+        movimientos.sort(key=lambda m: (m["fecha"], m["orden"]))
+        saldo = Decimal("0")
+        for m in movimientos:
+            saldo += (m["debe"] or 0) - (m["haber"] or 0)
+            m["saldo"] = saldo
+        movimientos.reverse()  # lo más nuevo arriba
+
+        limite = cliente.limite_credito
         ctx.update(
-            ventas=self.object.ventas.prefetch_related("items__producto"),
-            entregado=entregado, cobrado=entregado - deuda, deuda=deuda,
-            por_producto=items.values("producto__nombre").annotate(cant=Sum("cantidad")).order_by("-cant"),
-            puede_cobrar=self.request.user.has_perm("taller.change_venta"),
+            ventas=ventas, pagos=pagos, movimientos=movimientos, cuenta=cuenta,
+            entregado=plata(cuenta.total_ventas), cobrado=plata(cuenta.total_pagos),
+            deuda=plata(cuenta.deuda), a_favor=plata(cuenta.a_favor), limite=limite,
+            disponible=plata(limite - cuenta.deuda) if limite else None,
+            por_producto=vigentes().filter(venta__cliente=cliente).values("producto__nombre")
+                                   .annotate(cant=Sum("cantidad")).order_by("-cant"),
+            puede_cobrar=self.request.user.has_perm("taller.add_pago"),
+            puede_anular_pago=self.request.user.has_perm("taller.delete_pago"),
         )
         return ctx
 
 
-class ClienteCreate(AltaBase):
+class CreditoMixin:
+    """El límite de crédito solo lo ve y lo cambia quien tiene permiso (el Dueño):
+    si no, un empleado podría subirle el cupo a un cliente."""
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        if not self.request.user.has_perm("taller.gestionar_credito"):
+            form.fields.pop("limite_credito", None)
+        return form
+
+
+class ClienteCreate(CreditoMixin, AltaBase):
     model = Cliente
     form_class = ClienteForm
     success_url = reverse_lazy("cliente_list")
@@ -277,7 +350,7 @@ class ClienteCreate(AltaBase):
     titulo = "Nuevo cliente"
 
 
-class ClienteUpdate(ModificacionBase):
+class ClienteUpdate(CreditoMixin, ModificacionBase):
     model = Cliente
     form_class = ClienteForm
     success_url = reverse_lazy("cliente_list")
@@ -290,7 +363,7 @@ class ClienteBaja(BajaBase):
     success_url = reverse_lazy("cliente_list")
 
     def aviso(self):
-        deuda = vigentes().filter(venta__cliente=self.object, venta__fecha_pago__isnull=True).aggregate(t=Sum(SUBTOTAL))["t"]
+        deuda = cc.cuenta_de(self.object).deuda
         if deuda:
             return (f"Este cliente debe {pesos(deuda)}. La deuda sigue registrada y se ve en el panel; "
                     f"solo deja de aparecer para ventas nuevas.")
@@ -386,6 +459,8 @@ class ProductoUpdate(ModificacionBase):
                 respuesta = super().form_valid(form)
                 self.object.mover_stock(nuevo - actual, MovimientoStock.AJUSTE, usuario=self.request.user,
                                         detalle=f"Ajuste manual: de {actual} a {nuevo}")
+                if nuevo != actual:
+                    auditar(self.request, "AJUSTE_STOCK", f"{self.object.nombre}: de {actual} a {nuevo}")
         except StockInsuficiente as e:  # alguien vendió mientras se editaba
             form.add_error("stock", str(e))
             return self.form_invalid(form)
@@ -463,6 +538,11 @@ class CompraCreate(AltaBase):
     success_url = reverse_lazy("compra_list")
     success_message = "Compra registrada. Se sumó al stock."
     titulo = "Nueva compra"
+    accion_auditoria = "NUEVA_COMPRA"
+
+    def detalle_auditoria(self):
+        c = self.object
+        return f"Compra #{c.pk} a {c.proveedor}: {c.cantidad} {c.producto.nombre} por {pesos(c.total)}"
 
     def form_valid(self, form):
         # transaction.atomic: o se guarda todo (compra + stock) o nada.
@@ -480,6 +560,11 @@ class CompraUpdate(ModificacionBase):
     success_url = reverse_lazy("compra_list")
     success_message = "Compra actualizada. Se ajustó el stock."
     titulo = "Editar compra"
+    accion_auditoria = "EDITAR_COMPRA"
+
+    def detalle_auditoria(self):
+        c = self.object
+        return f"Compra #{c.pk} a {c.proveedor}: ahora {c.cantidad} {c.producto.nombre} por {pesos(c.total)}"
 
     def get_queryset(self):
         return Compra.objects.filter(anulada_el__isnull=True)  # una compra anulada no se edita
@@ -547,6 +632,7 @@ class CompraAnular(ConPermiso, FormView):
             messages.error(self.request, f"No se puede anular: parte de esta compra ya se vendió. {e}")
             return redirect("compra_list")
         if marcadas:
+            auditar(self.request, "ANULAR_COMPRA", f"Compra #{c.pk} a {c.proveedor}: {form.cleaned_data['motivo']}")
             messages.success(self.request, "Compra anulada. Sus unidades se descontaron del stock.")
         else:
             messages.error(self.request, "Esa compra ya estaba anulada.")
@@ -563,10 +649,10 @@ class VentaList(ListadoBase):
         qs = (super().get_queryset().select_related("cliente", "vendedor")
               .prefetch_related("items__producto"))
         estado = self.request.GET.get("estado")
-        if estado == "deuda":
-            qs = qs.filter(fecha_pago__isnull=True, anulada_el__isnull=True)
+        if estado == "deuda":  # el estado de pago se calcula, no está en la tabla
+            qs = qs.filter(pk__in=cc.ids_por_estado(cc.PENDIENTE, cc.PARCIAL))
         elif estado == "pagadas":
-            qs = qs.filter(fecha_pago__isnull=False, anulada_el__isnull=True)
+            qs = qs.filter(pk__in=cc.ids_por_estado(cc.PAGADA))
         elif estado == "anuladas":
             qs = qs.filter(anulada_el__isnull=False)
         return qs
@@ -574,6 +660,8 @@ class VentaList(ListadoBase):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["estado"] = self.request.GET.get("estado", "")
+        ctx["object_list"] = cc.con_estado(ctx["object_list"])  # solo las de esta página
+        ctx["puede_cobrar"] = self.request.user.has_perm("taller.add_pago")
         return ctx
 
 
@@ -591,15 +679,47 @@ class VentaCreate(ConPermiso, FormView):
             inicial["cliente"] = self.request.GET["cliente"]
         return inicial
 
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        if not self.request.user.has_perm("taller.gestionar_credito"):
+            form.fields.pop("autorizar_exceso")
+        return form
+
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx["items"] = kwargs.get("items") or VentaItemFormSet()
         return ctx
 
+    def control_credito(self, form, items):
+        """Si la venta queda fiada y con ella el cliente pasa su límite de crédito, se frena.
+        Quien tiene permiso (el Dueño) puede autorizarla tildando la casilla; queda auditado."""
+        d = form.cleaned_data
+        cliente, limite = d["cliente"], d["cliente"].limite_credito
+        if d["cobrada"] or not limite:
+            return True
+        total = sum((f.cleaned_data["cantidad"] * (f.cleaned_data.get("precio_unitario")
+                                                   or f.cleaned_data["producto"].precio_venta)
+                     for f in items if f.cleaned_data and f.cleaned_data.get("producto")), Decimal("0"))
+        deuda_nueva = cc.cuenta_de(cliente).saldo + total
+        if deuda_nueva <= limite:
+            return True
+        texto = (f"Con esta venta {cliente} debería {pesos(deuda_nueva)} y su límite de crédito es "
+                 f"{pesos(limite)}.")
+        if d.get("autorizar_exceso"):
+            self.exceso = texto
+            return True
+        if "autorizar_exceso" in form.fields:
+            texto += " Si querés venderle igual, tildá \"Autorizar aunque supere el límite\"."
+        else:
+            texto += " Cobrale en el momento o pedile al dueño que la autorice."
+        form.add_error(None, texto)
+        return False
+
     def post(self, request, *args, **kwargs):
         form = self.get_form()
         items = VentaItemFormSet(request.POST)
-        if not (form.is_valid() and items.is_valid()):
+        self.exceso = None
+        if not (form.is_valid() and items.is_valid() and self.control_credito(form, items)):
             return self.render_to_response(self.get_context_data(form=form, items=items))
 
         d = form.cleaned_data
@@ -607,8 +727,7 @@ class VentaCreate(ConPermiso, FormView):
                  else timezone.make_aware(datetime.combine(d["fecha"], time(12))))
         try:
             with transaction.atomic():
-                venta = Venta.objects.create(cliente=d["cliente"], fecha=fecha, vendedor=request.user,
-                                             fecha_pago=d["fecha"] if d["cobrada"] else None)
+                venta = Venta.objects.create(cliente=d["cliente"], fecha=fecha, vendedor=request.user)
                 for item_form in items:
                     if item_form.cleaned_data and item_form.cleaned_data.get("producto"):
                         item = item_form.save(commit=False)
@@ -619,13 +738,20 @@ class VentaCreate(ConPermiso, FormView):
                         item.producto.mover_stock(
                             -item.cantidad, MovimientoStock.VENTA, usuario=request.user, venta=venta,
                             detalle=f"Venta #{venta.pk} a {venta.cliente}: {item.cantidad} {item.producto.nombre}")
+                if d["cobrada"]:  # cobrada en el momento = un pago por el total, aplicado a esta venta
+                    Pago.objects.create(cliente=venta.cliente, fecha=d["fecha"], monto=venta.total, medio=d["medio"],
+                                        venta=venta, registrado_por=request.user)
+                auditar(request, "NUEVA_VENTA", f"Venta #{venta.pk} a {venta.cliente} por {pesos(venta.total)}"
+                                                + (" (cobrada)" if d["cobrada"] else " (fiada)"))
+                if self.exceso:
+                    auditar(request, "LIMITE_SUPERADO", f"Venta #{venta.pk}: {self.exceso}")
         except StockInsuficiente as e:
             # Otro usuario vendió esos bidones entre que se abrió el formulario y se guardó:
             # la transacción se deshace entera (no queda una venta a medias).
             form.add_error(None, str(e))
             return self.render_to_response(self.get_context_data(form=form, items=items))
 
-        estado = "cobrada" if venta.pagada else "en deuda"
+        estado = cc.con_estado([venta])[0].estado_texto.lower()
         messages.success(request, f"Venta #{venta.pk} registrada ({estado}) por {pesos(venta.total)}.")
         return redirect("venta_remito", pk=venta.pk)
 
@@ -638,59 +764,26 @@ class VentaRemito(ConPermiso, DetailView):
         ctx = super().get_context_data(**kwargs)
         ctx["items"] = self.object.items.select_related("producto")
         ctx["fecha_local"] = timezone.localtime(self.object.fecha)
+        ctx["object"] = cc.con_estado([self.object])[0]
+        ctx["puede_cobrar"] = self.request.user.has_perm("taller.add_pago")
         return ctx
 
 
-class VentaCobrar(ConPermiso, FormView):
-    """Registra el cobro de una venta que estaba en deuda."""
-    model = Venta
-    accion = "change"
-    form_class = CobroForm
-    template_name = "taller/cobrar.html"
+class VentaCobrar(ConPermiso, View):
+    """El botón "Cobrar" de una venta abre el formulario de pago ya completado con el saldo
+    de esa venta (se puede cambiar el monto para un pago parcial)."""
+    model = Pago
+    accion = "add"
 
-    def dispatch(self, request, *args, **kwargs):
-        self.venta = get_object_or_404(Venta, pk=kwargs["pk"])
-        return super().dispatch(request, *args, **kwargs)
-
-    def get(self, request, *args, **kwargs):
-        if self.venta.anulada:
-            messages.error(request, "Esa venta está anulada: no se puede cobrar.")
-            return redirect(self.url_volver())
-        if self.venta.pagada:
-            messages.error(request, "Esa venta ya estaba cobrada.")
-            return redirect(self.url_volver())
-        return super().get(request, *args, **kwargs)
-
-    def url_volver(self):
-        """A dónde volver después de cobrar. Solo se aceptan direcciones de este mismo sitio:
-        si no, alguien podría armar un link que, tras cobrar, lleve a una página falsa."""
-        url = self.request.POST.get("volver") or self.request.GET.get("volver")
-        if url and url_has_allowed_host_and_scheme(url, allowed_hosts={self.request.get_host()},
-                                                   require_https=self.request.is_secure()):
-            return url
-        return reverse("venta_list")
-
-    def get_form_kwargs(self):
-        kwargs = super().get_form_kwargs()
-        kwargs["venta"] = self.venta  # el formulario valida que no sea anterior a la entrega
-        return kwargs
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["venta"] = self.venta
-        ctx["volver"] = self.url_volver()
-        return ctx
-
-    def form_valid(self, form):
-        # UPDATE condicionado a "todavía sin cobrar": si dos personas cobran a la vez,
-        # solo la primera lo registra.
-        cobradas = Venta.objects.filter(pk=self.venta.pk, fecha_pago__isnull=True, anulada_el__isnull=True).update(
-            fecha_pago=form.cleaned_data["fecha_pago"])
-        if cobradas:
-            messages.success(self.request, f"Cobro registrado: {pesos(self.venta.total)} de {self.venta.cliente}.")
-        else:
-            messages.error(self.request, "Esa venta ya estaba cobrada o anulada.")
-        return redirect(self.url_volver())
+    def get(self, request, pk):
+        venta = cc.con_estado([get_object_or_404(Venta, pk=pk)])[0]
+        if venta.anulada or venta.saldo <= 0:
+            messages.error(request, "Esa venta está anulada." if venta.anulada else "Esa venta ya está paga.")
+            return redirect(volver_seguro(request, reverse("venta_list")))
+        destino = f"{reverse('pago_create')}?cliente={venta.cliente_id}&venta={venta.pk}&monto={venta.saldo}"
+        if request.GET.get("volver"):
+            destino += f"&volver={request.GET['volver']}"
+        return redirect(destino)
 
 
 class VentaAnular(ConPermiso, FormView):
@@ -714,7 +807,7 @@ class VentaAnular(ConPermiso, FormView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["venta"] = self.venta
+        ctx["venta"] = cc.con_estado([self.venta])[0]
         return ctx
 
     def form_valid(self, form):
@@ -726,13 +819,120 @@ class VentaAnular(ConPermiso, FormView):
             if marcadas:
                 self.venta.devolver_stock(usuario=self.request.user)
         if marcadas:
+            auditar(self.request, "ANULAR_VENTA", f"Venta #{self.venta.pk} de {self.venta.cliente}: "
+                                                  f"{form.cleaned_data['motivo']}")
             messages.success(self.request, f"Venta #{self.venta.pk} anulada. Los bidones volvieron al stock.")
         else:
             messages.error(self.request, "Esa venta ya estaba anulada.")
         return redirect("venta_list")
 
 
+# ---------- Pagos ----------
+
+class PagoList(ListadoBase):
+    model = Pago
+    campos_busqueda = ["cliente__nombre", "observacion"]
+
+    def get_queryset(self):
+        qs = super().get_queryset().select_related("cliente", "venta", "registrado_por")
+        if self.request.GET.get("estado") == "anuladas":
+            return qs.filter(anulada_el__isnull=False)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["estado"] = self.request.GET.get("estado", "")
+        return ctx
+
+
+class PagoCreate(AltaBase):
+    """Registrar plata que entrega un cliente. Puede ser parcial, cubrir varias ventas o dejar
+    saldo a favor: cómo se reparte lo calcula cuenta_corriente.py."""
+    model = Pago
+    form_class = PagoForm
+    titulo = "Registrar pago"
+    accion_auditoria = "NUEVO_PAGO"
+
+    def get_initial(self):
+        inicial = super().get_initial()
+        for campo in ("cliente", "venta", "monto"):
+            if self.request.GET.get(campo):
+                inicial[campo] = self.request.GET[campo]
+        return inicial
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        venta_id = self.request.GET.get("venta") or self.request.POST.get("venta")
+        if venta_id and str(venta_id).isdigit():
+            ctx["nota"] = f"Se aplica primero a la venta #{venta_id}. Si sobra, cubre otras deudas o queda a favor."
+        ctx["volver"] = volver_seguro(self.request, reverse("pago_list"))
+        return ctx
+
+    def get_success_url(self):
+        return volver_seguro(self.request, reverse("cliente_detalle", args=[self.object.cliente_id]))
+
+    def detalle_auditoria(self):
+        p = self.object
+        destino = f" (venta #{p.venta_id})" if p.venta_id else ""
+        return f"Pago de {p.cliente} por {pesos(p.monto)} en {p.get_medio_display().lower()}{destino}"
+
+    def form_valid(self, form):
+        form.instance.registrado_por = self.request.user
+        return super().form_valid(form)
+
+    def get_success_message(self, cleaned_data):
+        cuenta = cc.cuenta_de(self.object.cliente)
+        if cuenta.deuda:
+            resto = f"Todavía debe {pesos(cuenta.deuda)}."
+        elif cuenta.a_favor:
+            resto = f"Queda {pesos(cuenta.a_favor)} a favor del cliente."
+        else:
+            resto = "No debe nada."
+        return f"Pago de {pesos(self.object.monto)} registrado. {resto}"
+
+
+class PagoAnular(ConPermiso, FormView):
+    """Un pago no se borra: se anula con motivo (ej.: se cargó dos veces, rebotó la transferencia)
+    y deja de contar. La deuda del cliente se recalcula sola. Usa el permiso "delete_pago"."""
+    model = Pago
+    accion = "delete"
+    form_class = AnulacionForm
+    template_name = "taller/anular_pago.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        self.pago = get_object_or_404(Pago.objects.select_related("cliente"), pk=kwargs["pk"])
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request, *args, **kwargs):
+        if self.pago.anulada:
+            messages.error(request, "Ese pago ya estaba anulado.")
+            return redirect("pago_list")
+        return super().get(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["pago"] = self.pago
+        return ctx
+
+    def form_valid(self, form):
+        p = self.pago
+        marcados = Pago.objects.filter(pk=p.pk, anulada_el__isnull=True).update(
+            anulada_el=timezone.now(), anulada_por=self.request.user, motivo_anulacion=form.cleaned_data["motivo"])
+        if marcados:
+            auditar(self.request, "ANULAR_PAGO", f"Pago #{p.pk} de {p.cliente} por {pesos(p.monto)}: "
+                                                 f"{form.cleaned_data['motivo']}")
+            messages.success(self.request, f"Pago anulado. {p.cliente} vuelve a deber "
+                                           f"{pesos(cc.cuenta_de(p.cliente).deuda)}.")
+        else:
+            messages.error(self.request, "Ese pago ya estaba anulado.")
+        return redirect("cliente_detalle", pk=p.cliente_id)
+
+
 # ---------- Reportes ----------
+
+def pagos_vigentes():
+    return Pago.objects.filter(anulada_el__isnull=True)
+
 
 def totales_mes(anio, mes):
     """Lo entregado (por fecha de entrega), lo cobrado (por fecha de pago) y lo comprado en un mes."""
@@ -740,8 +940,7 @@ def totales_mes(anio, mes):
     return {
         "vendido": plata(vendido.aggregate(t=Sum(SUBTOTAL))["t"]),
         "unidades": vendido.aggregate(t=Sum("cantidad"))["t"] or 0,
-        "cobrado": plata(vigentes().filter(venta__fecha_pago__year=anio, venta__fecha_pago__month=mes)
-                         .aggregate(t=Sum(SUBTOTAL))["t"]),
+        "cobrado": plata(pagos_vigentes().filter(fecha__year=anio, fecha__month=mes).aggregate(t=Sum("monto"))["t"]),
         "comprado": plata(Compra.objects.filter(fecha__year=anio, fecha__month=mes, anulada_el__isnull=True)
                           .aggregate(t=Sum("total"))["t"]),
     }
@@ -766,7 +965,10 @@ class ReportesView(AccesoMixin, TemplateView):
         # Totales históricos (todo el período), como la hoja INGRESO del Excel.
         todo = vigentes()
         entregado = plata(todo.aggregate(t=Sum(SUBTOTAL))["t"])
-        deuda = plata(todo.filter(venta__fecha_pago__isnull=True).aggregate(t=Sum(SUBTOTAL))["t"])
+        cobrado = plata(pagos_vigentes().aggregate(t=Sum("monto"))["t"])
+        cuentas = cc.calcular_cuentas().values()
+        deuda = plata(sum((c.deuda for c in cuentas), Decimal("0")))
+        a_favor = plata(sum((c.a_favor for c in cuentas), Decimal("0")))
         comprado = plata(Compra.objects.filter(anulada_el__isnull=True).aggregate(t=Sum("total"))["t"])
 
         # Últimos 12 meses (desde el primer movimiento): vendido vs comprado, para el gráfico.
@@ -787,7 +989,165 @@ class ReportesView(AccesoMixin, TemplateView):
             mes_valor=f"{anio}-{mes:02d}", mes=totales_mes(anio, mes),
             por_producto=del_mes.values("producto__nombre").annotate(cant=Sum("cantidad"), total=Sum(SUBTOTAL)).order_by("-cant"),
             por_cliente=del_mes.values("venta__cliente__nombre").annotate(cant=Sum("cantidad"), total=Sum(SUBTOTAL)).order_by("-cant"),
-            entregado=entregado, cobrado=entregado - deuda, deuda=deuda, comprado=comprado,
-            caja=entregado - deuda - comprado, historico=historico,
+            entregado=entregado, cobrado=cobrado, deuda=deuda, a_favor=a_favor, comprado=comprado,
+            caja=cobrado - comprado, historico=historico,
         )
         return ctx
+
+
+# ---------- Auditoría ----------
+
+class AuditoriaList(ListadoBase):
+    """Quién hizo qué y cuándo. Solo lectura, para el Dueño (permiso view_auditoria)."""
+    model = Auditoria
+    paginate_by = 30
+    campos_busqueda = ["detalle", "usuario__username", "ip"]
+
+    def get_queryset(self):
+        qs = super().get_queryset().select_related("usuario")
+        if self.request.GET.get("accion") in ACCIONES:
+            qs = qs.filter(accion=self.request.GET["accion"])
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["acciones"] = ACCIONES
+        ctx["accion"] = self.request.GET.get("accion", "")
+        for registro in ctx["object_list"]:
+            registro.accion_texto = ACCIONES.get(registro.accion, registro.accion)
+        return ctx
+
+
+# ---------- Usuarios ----------
+# El ADMINISTRADOR (superusuario) se crea SOLO desde la base: `python manage.py createsuperuser`.
+# Desde acá el administrador crea y gestiona los usuarios comunes (Dueño / Empleado).
+# Los usuarios no se borran: se desactivan (no pueden entrar, pero su historial queda).
+
+class SoloAdministrador(UserPassesTestMixin):
+    def test_func(self):
+        return self.request.user.is_superuser
+
+    def handle_no_permission(self):
+        if not self.request.user.is_authenticated:
+            return redirect_to_login(self.request.get_full_path())
+        raise PermissionDenied
+
+
+def usuarios_comunes():
+    """Los administradores no se tocan desde la app (ni se editan, ni se desactivan)."""
+    return User.objects.filter(is_superuser=False)
+
+
+class UsuarioList(SoloAdministrador, ListView):
+    model = User
+    template_name = "taller/usuario_list.html"
+    paginate_by = 15
+
+    def get_queryset(self):
+        qs = User.objects.prefetch_related("groups").order_by("-is_superuser", "username")
+        qs = qs.filter(is_active=self.request.GET.get("bajas") != "1")
+        q = self.request.GET.get("q", "").strip()
+        if q:
+            qs = qs.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q))
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(q=self.request.GET.get("q", ""), ver_bajas=self.request.GET.get("bajas") == "1",
+                   con_bajas=True, puede_crear=True)
+        return ctx
+
+
+class UsuarioFormBase(SoloAdministrador, SuccessMessageMixin):
+    template_name = "taller/form.html"
+    success_url = reverse_lazy("usuario_list")
+    titulo = ""
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(titulo=self.titulo, volver=self.success_url)
+        return ctx
+
+
+class UsuarioCreate(UsuarioFormBase, CreateView):
+    form_class = UsuarioCrearForm
+    titulo = "Nuevo usuario"
+    success_message = "Usuario %(username)s creado."
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        auditar(self.request, "USUARIO_ALTA", f"{self.object.username} con rol {form.cleaned_data['rol']}")
+        return respuesta
+
+
+class UsuarioUpdate(UsuarioFormBase, UpdateView):
+    form_class = UsuarioEditarForm
+    success_message = "Usuario actualizado."
+
+    def get_queryset(self):
+        return usuarios_comunes()
+
+    @property
+    def titulo(self):
+        return f"Editar usuario {self.object.username}"
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        auditar(self.request, "USUARIO_MODIFICACION", f"{self.object.username}: rol {form.cleaned_data['rol']}")
+        return respuesta
+
+
+class UsuarioClave(UsuarioFormBase, FormView):
+    form_class = UsuarioClaveForm
+    success_message = "Contraseña cambiada."
+
+    def dispatch(self, request, *args, **kwargs):
+        self.usuario = get_object_or_404(usuarios_comunes(), pk=kwargs["pk"])
+        return super().dispatch(request, *args, **kwargs)
+
+    @property
+    def titulo(self):
+        return f"Nueva contraseña para {self.usuario.username}"
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.usuario
+        return kwargs
+
+    def form_valid(self, form):
+        form.save()
+        auditar(self.request, "USUARIO_CLAVE", f"Contraseña de {self.usuario.username}")
+        return super().form_valid(form)
+
+
+class UsuarioBaja(SoloAdministrador, FormView):
+    form_class = BajaForm
+    template_name = "taller/baja.html"
+    success_url = reverse_lazy("usuario_list")
+
+    def dispatch(self, request, *args, **kwargs):
+        self.object = get_object_or_404(usuarios_comunes(), pk=kwargs["pk"])
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(object=self.object, volver=self.success_url, tipo="usuario",
+                   aviso="No va a poder iniciar sesión. Todo lo que registró queda en el historial.")
+        return ctx
+
+    def form_valid(self, form):
+        if self.object.is_active:
+            User.objects.filter(pk=self.object.pk).update(is_active=False)
+            auditar(self.request, "USUARIO_BAJA", f"{self.object.username}: {form.cleaned_data['motivo']}")
+            messages.success(self.request, f"Usuario {self.object.username} desactivado.")
+        return redirect(self.success_url)
+
+
+class UsuarioReactivar(SoloAdministrador, View):
+    def post(self, request, pk):
+        usuario = get_object_or_404(usuarios_comunes(), pk=pk)
+        if not usuario.is_active:
+            User.objects.filter(pk=usuario.pk).update(is_active=True)
+            auditar(request, "USUARIO_REACTIVACION", usuario.username)
+            messages.success(request, f"Usuario {usuario.username} reactivado.")
+        return redirect("usuario_list")

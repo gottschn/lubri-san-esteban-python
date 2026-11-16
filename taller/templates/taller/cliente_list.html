@@ -4,7 +4,7 @@
 {% include "taller/_listado_cabecera.html" with titulo="Clientes" %}
 <div class="card table-responsive">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Cliente</th><th>Tipo</th><th>Teléfono</th><th class="text-end">Bidones</th><th class="text-end">Entregado</th><th class="text-end">Deuda</th><th></th></tr></thead>
+    <thead><tr><th>Cliente</th><th>Tipo</th><th>Teléfono</th><th class="text-end">Bidones</th><th class="text-end">Entregado</th><th class="text-end">Saldo</th><th></th></tr></thead>
     <tbody>
     {% for c in object_list %}
       <tr>
@@ -13,7 +13,12 @@
         <td>{{ c.telefono|default:"-" }}</td>
         <td class="text-end">{{ c.bidones|default:0 }}</td>
         <td class="text-end">$ {{ c.entregado|default:0|floatformat:"2g" }}</td>
-        <td class="text-end">{% if c.deuda %}<span class="badge estado-deuda">$ {{ c.deuda|floatformat:"2g" }}</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+        <td class="text-end">
+          {% if c.saldo > 0 %}<span class="badge estado-deuda">Debe $ {{ c.saldo|floatformat:"2g" }}</span>
+          {% elif c.saldo < 0 %}<span class="badge estado-favor">A favor $ {{ c.saldo|floatformat:"2g"|cut:"-" }}</span>
+          {% else %}<span class="text-muted">-</span>{% endif %}
+          {% if c.limite_credito and c.saldo > c.limite_credito %}<div class="small text-danger">Pasó su límite ($ {{ c.limite_credito|floatformat:"2g" }})</div>{% endif %}
+        </td>
         <td class="text-end text-nowrap">
           <a class="btn btn-sm btn-outline-secondary" href="{% url 'cliente_detalle' c.pk %}">Cuenta</a>
           {% if puede_editar and not ver_bajas %}<a class="btn btn-sm btn-outline-primary" href="{% url 'cliente_update' c.pk %}">Editar</a>{% endif %}
