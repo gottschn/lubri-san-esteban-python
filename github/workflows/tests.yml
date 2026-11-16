@@ -1,0 +1,76 @@
+# GitHub Actions: cada vez que se sube código (push) o se abre un pull request,
+# GitHub crea máquinas limpias, instala el proyecto y corre todos los tests dos veces:
+# una con SQLite y otra con PostgreSQL. El resultado aparece como un tilde verde
+# (o una cruz roja) en el repositorio. Las bases de estas pruebas son temporales:
+# se crean y se destruyen en cada corrida.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+      - name: Revisar que no falten migraciones
+        run: python manage.py makemigrations --check --dry-run
+      - name: Correr los tests
+        run: python manage.py test
+      - name: Cargar los datos del Excel y verificar el historial de stock
+        run: |
+          python manage.py migrate
+          python manage.py cargar_demo
+          python manage.py verificar_stock
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: postgres
+      DB_NAME: lubricentro
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USER: lubri_app
+      DB_PASSWORD: clave_app_ci
+      DB_ADMIN_USER: lubri_admin
+      DB_ADMIN_PASSWORD: clave_admin_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+      - name: Crear base y usuarios con el mismo script que se usa en DBeaver
+        run: |
+          sed -e "s/CAMBIAR_CLAVE_ADMIN/$DB_ADMIN_PASSWORD/; s/CAMBIAR_CLAVE_APP/$DB_PASSWORD/" postgres/crear_base.sql \
+            | psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1
+      - name: Correr los tests (como lubri_admin)
+        run: python manage.py test
+      - name: Migrar, cargar los datos y verificar el stock (la app usa lubri_app)
+        run: |
+          python manage.py migrate
+          python manage.py cargar_demo
+          python manage.py verificar_stock
+      - name: Verificar que la base rechaza los borrados del usuario de la app
+        env:
+          PGPASSWORD: clave_app_ci
+        run: |
+          if psql -h localhost -U lubri_app -d lubricentro -c "DELETE FROM taller_cliente;"; then
+            echo "ERROR: lubri_app pudo borrar"; exit 1
+          fi
+          echo "OK: PostgreSQL rechazó el DELETE"
