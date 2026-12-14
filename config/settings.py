@@ -71,6 +71,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "taller.servicios.contexto.sistema",  # menú "Copias" en el programa de escritorio
             ],
         },
     },
@@ -78,35 +79,57 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Base de datos: SOLO PostgreSQL (desarrollo, tests y producción usan el mismo motor, así lo que
-# anda en la PC anda igual en el servidor). Los datos de conexión vienen del .env.
-#
-# Hay DOS usuarios:
-#   DB_USER        -> el que usa la app día a día. NO tiene permiso DELETE: la base misma
-#                     rechaza cualquier borrado (todas las bajas son lógicas).
-#   DB_ADMIN_USER  -> dueño de la base. Solo se usa para los comandos que cambian la
-#                     estructura (migrate) o crean una base temporal (test).
+# Modo escritorio: el programa instalado en una PC (.exe). Lo activa el lanzador
+# (escritorio/lanzador.py); no hace falta tocar nada a mano.
+ESCRITORIO = os.environ.get("SANESTEBAN_ESCRITORIO") == "1"
+
+# Base de datos: dos motores, el MISMO código.
+#   DB_MOTOR=postgres (por defecto) -> desarrollo, tests, GitHub Actions y la versión online.
+#   DB_MOTOR=sqlite                 -> el programa de escritorio: la base es un solo archivo.
+# En los dos, la base misma rechaza los borrados (ver taller/apps.py).
+DB_MOTOR = os.environ.get("DB_MOTOR", "postgres").lower()
 COMANDOS_DE_ADMINISTRADOR = {"migrate", "makemigrations", "test", "showmigrations", "sqlmigrate"}
 COMANDO = sys.argv[1] if len(sys.argv) > 1 else ""
 DB_USUARIO_APP = os.environ.get("DB_USER", "")
 
-faltan = [v for v in ("DB_NAME", "DB_USER", "DB_PASSWORD") if not os.environ.get(v)]
-if faltan:
-    raise ImproperlyConfigured(
-        f"Faltan {', '.join(faltan)} en el .env. El sistema usa PostgreSQL: copiá .env.example "
-        f"como .env y completá los datos (la base se crea con postgres/crear_base.sql).")
-
-usar_admin = COMANDO in COMANDOS_DE_ADMINISTRADOR and os.environ.get("DB_ADMIN_USER")
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",   # requiere psycopg (está en requirements.txt)
-        "NAME": os.environ["DB_NAME"],
-        "USER": os.environ["DB_ADMIN_USER"] if usar_admin else DB_USUARIO_APP,
-        "PASSWORD": os.environ.get("DB_ADMIN_PASSWORD" if usar_admin else "DB_PASSWORD", ""),
-        "HOST": os.environ.get("DB_HOST", "localhost"),
-        "PORT": os.environ.get("DB_PORT", "5432"),
+if DB_MOTOR == "sqlite":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": os.environ.get("DB_ARCHIVO") or BASE_DIR / "sanesteban.sqlite3",
+            "OPTIONS": {
+                # WAL: lecturas y escrituras a la vez, y aguanta mejor un corte de luz.
+                "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+                # Cada escritura toma la base desde el principio: evita "database is locked".
+                "transaction_mode": "IMMEDIATE",
+                "timeout": 20,
+            },
+        }
     }
-}
+elif DB_MOTOR == "postgres":
+    # PostgreSQL tiene DOS usuarios:
+    #   DB_USER        -> el que usa la app día a día. NO tiene permiso DELETE: la base misma
+    #                     rechaza cualquier borrado (todas las bajas son lógicas).
+    #   DB_ADMIN_USER  -> dueño de la base. Solo se usa para los comandos que cambian la
+    #                     estructura (migrate) o crean una base temporal (test).
+    faltan = [v for v in ("DB_NAME", "DB_USER", "DB_PASSWORD") if not os.environ.get(v)]
+    if faltan:
+        raise ImproperlyConfigured(
+            f"Faltan {', '.join(faltan)} en el .env. Con PostgreSQL hay que completar los datos de la base "
+            f"(copiá .env.example como .env; la base se crea con postgres/crear_base.sql).")
+    usar_admin = COMANDO in COMANDOS_DE_ADMINISTRADOR and os.environ.get("DB_ADMIN_USER")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",   # requiere psycopg (está en requirements.txt)
+            "NAME": os.environ["DB_NAME"],
+            "USER": os.environ["DB_ADMIN_USER"] if usar_admin else DB_USUARIO_APP,
+            "PASSWORD": os.environ.get("DB_ADMIN_PASSWORD" if usar_admin else "DB_PASSWORD", ""),
+            "HOST": os.environ.get("DB_HOST", "localhost"),
+            "PORT": os.environ.get("DB_PORT", "5432"),
+        }
+    }
+else:
+    raise ImproperlyConfigured(f"DB_MOTOR={DB_MOTOR!r} no existe: usá postgres o sqlite.")
 
 # Contraseñas: mínimo 8 caracteres, que no se parezcan al usuario, que no sean de las
 # más usadas ("12345678", "password") y que no sean solo números.
@@ -133,6 +156,10 @@ USE_TZ = True
 USE_THOUSAND_SEPARATOR = True  # $ 1.322.500,00
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # `collectstatic` junta acá los archivos para el servidor
+
+# Carpeta de backups (la arma el lanzador de escritorio).
+BACKUPS_DIR = os.environ.get("SANESTEBAN_BACKUPS", "")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Login
