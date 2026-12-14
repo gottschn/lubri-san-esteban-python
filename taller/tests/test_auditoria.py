@@ -11,7 +11,9 @@ from .base import BaseTest
 
 
 class AuditoriaTests(BaseTest):
+    """Tests de auditoria."""
     def test_registra_login_venta_pago_y_baja_con_ip(self):
+        """Prueba: registra login venta pago y baja con ip."""
         self.client.logout()
         desde = Auditoria.objects.order_by("-id").values_list("id", flat=True).first()
         self.client.post(reverse("login"), {"username": "admin", "password": "mal"})
@@ -25,6 +27,7 @@ class AuditoriaTests(BaseTest):
         self.assertNotIn("mal", Auditoria.objects.get(accion="LOGIN_FALLIDO").detalle)  # nunca la contraseña
 
     def test_solo_el_dueno_ve_la_auditoria_y_nadie_la_edita(self):
+        """Prueba: solo el dueno ve la auditoria y nadie la edita."""
         call_command("crear_roles", stdout=StringIO())
         empleado = User.objects.create_user("empleado", password="x")
         empleado.groups.add(Group.objects.get(name="Empleado"))

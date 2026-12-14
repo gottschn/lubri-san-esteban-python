@@ -16,20 +16,25 @@ class VentaForm(BootstrapMixin, forms.Form):
     medio = forms.ChoiceField(label="Medio de pago", choices=Pago.MEDIOS, initial=Pago.EFECTIVO, required=False)
 
     def clean_medio(self):
+        """Si no se elige medio de pago, se toma efectivo."""
         return self.cleaned_data.get("medio") or Pago.EFECTIVO
     autorizar_exceso = forms.BooleanField(label="Autorizar aunque supere el límite de crédito", required=False)
 
     def clean_fecha(self):
+        """La fecha de la venta no puede ser futura."""
         return validar_no_futura(self.cleaned_data["fecha"])
 
 
 class VentaItemForm(BootstrapModelForm):
+    """Un renglón de la venta: producto, cantidad y precio."""
     class Meta:
+        """Modelo y campos del formulario."""
         model = VentaItem
         fields = ["producto", "cantidad", "precio_unitario"]
         widgets = {"cantidad": forms.NumberInput(attrs={"min": 1})}
 
     def __init__(self, *args, **kwargs):
+        """Ofrece solo productos activos que se venden."""
         super().__init__(*args, **kwargs)
         self.fields["producto"].queryset = (Producto.objects.activos().filter(precio_venta__isnull=False)
                                             .select_related("stock_de"))
@@ -39,6 +44,7 @@ class VentaItemForm(BootstrapModelForm):
 
 
 class BaseVentaItemFormSet(BaseInlineFormSet):
+    """Conjunto de renglones de una venta."""
     def clean(self):
         """Suma lo pedido por stock real (bc y ba descuentan del mismo bidón 5 L)
         y verifica que alcance. Es el aviso amable; la garantía final está en

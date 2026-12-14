@@ -12,13 +12,16 @@ from taller.servicios.resumen import armar_resumen
 
 
 class Command(BaseCommand):
+    """Muestra (o manda por mail) el resumen de la semana."""
     help = "Resumen de ventas, cobros, deudores y stock de la última semana."
 
     def add_arguments(self, parser):
+        """Opciones --dias y --email."""
         parser.add_argument("--dias", type=int, default=7)
         parser.add_argument("--email", action="append", default=[], help="Destinatario (se puede repetir)")
 
     def handle(self, *args, dias, email, **options):
+        """Arma el resumen, lo muestra y, si se pidió, lo envía."""
         resumen = armar_resumen(dias=dias)
         self.stdout.write(resumen["texto"])
         if email:

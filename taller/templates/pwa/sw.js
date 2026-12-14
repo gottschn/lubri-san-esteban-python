@@ -5,12 +5,15 @@
 //  - NO: ninguna pantalla con datos (clientes, deudas, ventas). Esas se piden siempre al servidor,
 //    para que nunca se vea un saldo viejo ni queden datos del negocio guardados en el teléfono.
 // Si no hay internet, en vez del error del navegador se muestra la página "Sin conexión".
-const VERSION = "san-esteban-v1";
+const VERSION = "san-esteban-v2";
 const ARCHIVOS = [
   "{% url 'offline' %}",
   "{% static 'taller/logo.svg' %}",
   "{% static 'taller/icono-192.png' %}",
   "{% static 'taller/icono-512.png' %}",
+  // Estilos y fuentes (iguales para todos, sin datos): así "Sin conexión" se ve bien.
+  "{% static 'taller/vendor/bootstrap/bootstrap.min.css' %}",
+  "{% static 'taller/vendor/fuentes/fuentes.css' %}",
 ];
 
 self.addEventListener("install", (evento) => {

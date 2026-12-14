@@ -13,6 +13,7 @@ class PantallasTests(TestCase):
     """Prueba de humo: con los datos del Excel cargados, todas las pantallas abren sin error."""
 
     def test_todas_las_pantallas_abren(self):
+        """Prueba: todas las pantallas abren."""
         call_command("cargar_demo", stdout=StringIO())
         admin = User.objects.create_superuser("admin", "", "x")
         self.client.force_login(admin)

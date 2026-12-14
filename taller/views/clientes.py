@@ -20,6 +20,7 @@ from .base import AltaBase, BajaBase, ConPermiso, ListadoBase, ModificacionBase,
 
 
 class ClienteList(ListadoBase):
+    """Listado de clientes con bidones y deuda."""
     model = Cliente
     template_name = "taller/clientes/lista.html"
     campos_busqueda = ["nombre", "telefono", "direccion"]
@@ -31,6 +32,7 @@ class ClienteList(ListadoBase):
     ]
 
     def get_queryset(self):
+        """Clientes con sus bidones comprados y su saldo calculados."""
         # Totales por cliente calculados por la base de datos (annotate = una columna extra).
         bidones = (vigentes().filter(venta__cliente=OuterRef("pk")).values("venta__cliente")
                    .annotate(t=Sum("cantidad")).values("t"))
@@ -45,6 +47,7 @@ class ClienteDetalle(ConPermiso, DetailView):
     template_name = "taller/clientes/cuenta.html"
 
     def get(self, request, *args, **kwargs):
+        """Muestra la cuenta del cliente o la exporta a Excel."""
         if request.GET.get("formato") == "xlsx":
             if not request.user.has_perm("taller.ver_reportes"):
                 raise PermissionDenied
@@ -60,6 +63,7 @@ class ClienteDetalle(ConPermiso, DetailView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
+        """Arma la cuenta corriente: ventas, pagos y saldo."""
         ctx = super().get_context_data(**kwargs)
         cliente = self.object
         cuenta = cc.cuenta_de(cliente)
@@ -104,6 +108,7 @@ class CreditoMixin:
     si no, un empleado podría subirle el cupo a un cliente."""
 
     def get_form(self, form_class=None):
+        """Oculta el límite de crédito a quien no tiene permiso."""
         form = super().get_form(form_class)
         if not self.request.user.has_perm("taller.gestionar_credito"):
             form.fields.pop("limite_credito", None)
@@ -115,12 +120,15 @@ class PreciosMixin:
     (vacío = precio de lista). Solo para quien puede cambiar precios (el Dueño)."""
 
     def puede_precios(self):
+        """True si el usuario puede cambiar precios."""
         return self.request.user.has_perm("taller.change_producto")
 
     def productos_con_precio(self):
+        """Productos activos que se venden."""
         return Producto.objects.activos().filter(precio_venta__isnull=False)
 
     def get_form(self, form_class=None):
+        """Agrega un campo de precio especial por producto."""
         form = super().get_form(form_class)
         if self.puede_precios():
             actuales = {p.producto_id: p.precio for p in self.object.precios.all()} if self.object else {}
@@ -134,6 +142,7 @@ class PreciosMixin:
         return form
 
     def form_valid(self, form):
+        """Guarda los precios especiales y los registra en la auditoría."""
         respuesta = super().form_valid(form)
         if self.puede_precios():
             for producto in self.productos_con_precio():
@@ -152,6 +161,7 @@ class PreciosMixin:
 
 
 class ClienteCreate(PreciosMixin, CreditoMixin, AltaBase):
+    """Alta de clientes."""
     model = Cliente
     form_class = ClienteForm
     success_url = reverse_lazy("cliente_list")
@@ -160,6 +170,7 @@ class ClienteCreate(PreciosMixin, CreditoMixin, AltaBase):
 
 
 class ClienteUpdate(PreciosMixin, CreditoMixin, ModificacionBase):
+    """Modificación de clientes."""
     model = Cliente
     form_class = ClienteForm
     success_url = reverse_lazy("cliente_list")
@@ -168,10 +179,12 @@ class ClienteUpdate(PreciosMixin, CreditoMixin, ModificacionBase):
 
 
 class ClienteBaja(BajaBase):
+    """Baja lógica de clientes."""
     model = Cliente
     success_url = reverse_lazy("cliente_list")
 
     def aviso(self):
+        """Avisa si el cliente todavía debe plata."""
         deuda = cc.cuenta_de(self.object).deuda
         if deuda:
             return (f"Este cliente debe {pesos(deuda)}. La deuda sigue registrada y se ve en el panel; "
@@ -180,5 +193,6 @@ class ClienteBaja(BajaBase):
 
 
 class ClienteReactivar(ReactivarBase):
+    """Reactivación de clientes."""
     model = Cliente
     success_url = reverse_lazy("cliente_list")

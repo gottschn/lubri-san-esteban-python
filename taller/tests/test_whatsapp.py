@@ -8,7 +8,9 @@ from .base import BaseTest
 
 
 class WhatsAppTests(BaseTest):
+    """Tests de whats app."""
     def test_numero_argentino_a_formato_whatsapp(self):
+        """Prueba: numero argentino a formato whatsapp."""
         from taller.servicios.whatsapp import numero_whatsapp
         self.assertEqual(numero_whatsapp("11 2345-6789"), "5491123456789")
         self.assertEqual(numero_whatsapp("011 2345-6789"), "5491123456789")
@@ -16,6 +18,7 @@ class WhatsAppTests(BaseTest):
         self.assertEqual(numero_whatsapp(""), "")
 
     def test_cuenta_y_remito_tienen_link_de_whatsapp_con_el_mensaje(self):
+        """Prueba: cuenta y remito tienen link de whatsapp con el mensaje."""
         from urllib.parse import unquote
         self.cliente.telefono = "11 2345-6789"
         self.cliente.save()
@@ -29,6 +32,7 @@ class WhatsAppTests(BaseTest):
         self.assertIn("Estado: Pendiente (debe $ 4.000,00)", unquote(resp.context["whatsapp_url"]))
 
     def test_link_de_solo_lectura_sin_login(self):
+        """Prueba: link de solo lectura sin login."""
         from taller.servicios.whatsapp import token_cliente
         self.vender([(self.bc, "2", "")])
         token = token_cliente(self.cliente)
@@ -40,6 +44,7 @@ class WhatsAppTests(BaseTest):
         self.assertNotContains(resp, "admin")  # no muestra usuarios internos
 
     def test_link_alterado_vencido_o_de_cliente_dado_de_baja_no_funciona(self):
+        """Prueba: link alterado vencido o de cliente dado de baja no funciona."""
         from unittest import mock
 
         from taller.servicios.whatsapp import token_cliente

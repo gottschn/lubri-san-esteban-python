@@ -17,4 +17,5 @@ urlpatterns = [
     path("auditoria/", include("taller.urls.auditoria")),
     path("usuarios/", include("taller.urls.usuarios")),
     path("cuenta/", include("taller.urls.publico")),
+    path("sistema/", include("taller.urls.sistema")),
 ]

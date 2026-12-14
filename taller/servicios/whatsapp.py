@@ -21,6 +21,7 @@ SALT = "estado-de-cuenta"
 
 
 def dias_validez():
+    """Días que dura el link del estado de cuenta."""
     return getattr(settings, "ESTADO_CUENTA_DIAS", 30)
 
 
@@ -38,12 +39,14 @@ def numero_whatsapp(telefono):
 
 
 def link(texto, telefono=""):
+    """Arma el link wa.me con el mensaje para el teléfono dado."""
     return f"https://wa.me/{numero_whatsapp(telefono)}?text={quote(texto)}"
 
 
 # ---------- Link de solo lectura para el cliente ----------
 
 def token_cliente(cliente):
+    """Firma el número de cliente para el link público."""
     return signing.dumps(cliente.pk, salt=SALT)
 
 
@@ -56,12 +59,14 @@ def cliente_de_token(token):
 
 
 def url_estado(request, cliente):
+    """Arma la dirección completa del estado de cuenta público del cliente."""
     return request.build_absolute_uri(reverse("estado_publico", args=[token_cliente(cliente)]))
 
 
 # ---------- Mensajes ----------
 
 def detalle_items(venta):
+    """Texto corto con los productos de una venta."""
     return ", ".join(f"{i.cantidad} {i.producto.codigo or i.producto.nombre}" for i in venta.items.all())
 
 

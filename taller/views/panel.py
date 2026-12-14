@@ -14,9 +14,11 @@ from .base import SUBTOTAL, vigentes
 
 
 class InicioView(LoginRequiredMixin, TemplateView):
+    """Panel de inicio con los números del día y avisos."""
     template_name = "taller/panel/inicio.html"
 
     def get_context_data(self, **kwargs):
+        """Calcula stock, deuda, ventas del mes, deudores y stock bajo."""
         ctx = super().get_context_data(**kwargs)
         hoy = timezone.localdate()
         del_mes = vigentes().filter(venta__fecha__year=hoy.year, venta__fecha__month=hoy.month)

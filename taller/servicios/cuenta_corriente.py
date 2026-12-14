@@ -30,15 +30,18 @@ SUBTOTAL_ITEMS = ExpressionWrapper(F("items__cantidad") * F("items__precio_unita
 
 @dataclass
 class EstadoVenta:
+    """Total, pagado y estado de una venta."""
     total: Decimal
     pagado: Decimal = CERO
 
     @property
     def saldo(self):
+        """Lo que falta pagar."""
         return self.total - self.pagado
 
     @property
     def estado(self):
+        """PENDIENTE, PARCIAL o PAGADA según lo pagado."""
         if self.pagado >= self.total:
             return PAGADA
         return PARCIAL if self.pagado > 0 else PENDIENTE
@@ -46,6 +49,7 @@ class EstadoVenta:
 
 @dataclass
 class Cuenta:
+    """Totales de la cuenta de un cliente: ventas, pagos y saldo."""
     ventas: dict = field(default_factory=dict)  # venta_id -> EstadoVenta
     total_ventas: Decimal = CERO
     total_pagos: Decimal = CERO
@@ -57,10 +61,12 @@ class Cuenta:
 
     @property
     def deuda(self):
+        """Lo que debe el cliente (0 si no debe)."""
         return max(self.saldo, CERO)
 
     @property
     def a_favor(self):
+        """Lo que el cliente tiene a favor (0 si no tiene)."""
         return max(-self.saldo, CERO)
 
 
@@ -104,6 +110,7 @@ def calcular_cuentas(cliente_ids=None):
 
 
 def cuenta_de(cliente):
+    """Devuelve la cuenta de un cliente."""
     return calcular_cuentas([cliente.pk]).get(cliente.pk, Cuenta())
 
 

@@ -18,16 +18,20 @@ class StockInsuficiente(Exception):
     transaction.atomic(), Django deshace todo lo que se había guardado."""
 
     def __init__(self, producto, pedido):
+        """Guarda el producto y la cantidad pedida, y arma el mensaje."""
         self.producto, self.pedido = producto, pedido
         super().__init__(f"No hay stock suficiente de {producto.nombre}: "
                          f"se necesitan {pedido} y quedan {producto.stock}.")
 
 
 class BajaLogicaQuerySet(models.QuerySet):
+    """Consultas para modelos con baja lógica."""
     def activos(self):
+        """Solo los registros activos."""
         return self.filter(activo=True)
 
     def dados_de_baja(self):
+        """Solo los registros dados de baja."""
         return self.filter(activo=False)
 
 
@@ -45,12 +49,15 @@ class BajaLogica(models.Model):
     objects = BajaLogicaQuerySet.as_manager()
 
     class Meta:
+        """Modelo abstracto: no crea tabla propia."""
         abstract = True
 
     def dar_de_baja(self, usuario, motivo):
+        """Marca el registro como inactivo, con fecha, usuario y motivo (no lo borra)."""
         self.activo, self.fecha_baja, self.baja_por, self.motivo_baja = False, timezone.now(), usuario, motivo
         self.save(update_fields=["activo", "fecha_baja", "baja_por", "motivo_baja"])
 
     def reactivar(self):
+        """Vuelve a activar un registro dado de baja."""
         self.activo, self.fecha_baja, self.baja_por, self.motivo_baja = True, None, None, ""
         self.save(update_fields=["activo", "fecha_baja", "baja_por", "motivo_baja"])

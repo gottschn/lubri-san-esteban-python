@@ -26,12 +26,14 @@ def detalle_fallido(username):
 
 
 def intentos_recientes(username, ip):
+    """Cuenta los logins fallidos recientes de un usuario desde una IP."""
     desde = timezone.now() - timedelta(minutes=BLOQUEO_MINUTOS)
     return Auditoria.objects.filter(accion="LOGIN_FALLIDO", ip=ip, detalle=detalle_fallido(username),
                                     fecha__gte=desde).count()
 
 
 class LoginSeguroForm(AuthenticationForm):
+    """Login que bloquea al usuario después de varios intentos fallidos."""
     error_messages = {
         **AuthenticationForm.error_messages,
         "invalid_login": "Usuario o contraseña incorrectos.",
@@ -39,6 +41,7 @@ class LoginSeguroForm(AuthenticationForm):
     }
 
     def clean(self):
+        """Rechaza el login si el usuario está bloqueado."""
         username = (self.cleaned_data.get("username") or "").strip()
         if username and intentos_recientes(username, ip_de(self.request)) >= INTENTOS_MAX:
             auditar(self.request, "LOGIN_BLOQUEADO", f'Login bloqueado para "{username}"')

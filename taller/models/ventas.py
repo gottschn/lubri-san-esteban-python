@@ -25,6 +25,7 @@ class Venta(models.Model):
     motivo_anulacion = models.CharField("Motivo de la anulación", max_length=200, blank=True, editable=False)
 
     class Meta:
+        """Orden: las más nuevas primero."""
         ordering = ["-fecha", "-id"]
         # Permiso propio (además de add/change/delete/view que Django crea solo).
         # "delete_venta" se usa para ANULAR (ya no se borra nada).
@@ -32,22 +33,28 @@ class Venta(models.Model):
 
     @property
     def anulada(self):
+        """True si la venta está anulada."""
         return self.anulada_el is not None
 
     @property
     def total(self):
+        """Suma de los renglones."""
         return sum((item.subtotal for item in self.items.all()), Decimal("0"))
 
     @property
     def unidades(self):
+        """Cantidad total de bidones de la venta."""
         return sum(item.cantidad for item in self.items.all())
 
     def devolver_stock(self, usuario=None):
-        for item in self.items.select_related("producto__stock_de"):
+        """Devuelve al stock lo vendido (se usa al anular)."""
+        # En el orden en que se cargaron: el historial de stock sale siempre igual.
+        for item in self.items.select_related("producto__stock_de").order_by("id"):
             item.producto.mover_stock(item.cantidad, MovimientoStock.ANULACION, usuario=usuario, venta=self,
                                       detalle=f"Anulación venta #{self.pk}: {item.cantidad} {item.producto.nombre}")
 
     def __str__(self):
+        """Número, cliente y fecha."""
         return f"Venta #{self.pk} - {self.cliente} - {timezone.localtime(self.fecha):%d/%m/%Y}"
 
 
@@ -62,7 +69,9 @@ class VentaItem(models.Model):
 
     @property
     def subtotal(self):
+        """Precio por cantidad."""
         return self.precio_unitario * self.cantidad
 
     def __str__(self):
+        """Cantidad y producto."""
         return f"{self.cantidad} x {self.producto.nombre}"

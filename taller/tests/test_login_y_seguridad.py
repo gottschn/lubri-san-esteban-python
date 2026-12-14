@@ -10,28 +10,36 @@ from taller.models import Auditoria
 
 
 class LoginTests(TestCase):
+    """Tests de login."""
     def test_sin_login_redirige_al_login(self):
+        """Prueba: sin login redirige al login."""
         resp = self.client.get(reverse("cliente_list"))
         self.assertRedirects(resp, "/login/?next=/clientes/")
 
     def test_login_correcto(self):
+        """Prueba: login correcto."""
         User.objects.create_user("empleado", password="clave12345")
         resp = self.client.post(reverse("login"), {"username": "empleado", "password": "clave12345"})
         self.assertRedirects(resp, reverse("inicio"))
 
     def test_login_incorrecto(self):
+        """Prueba: login incorrecto."""
         resp = self.client.post(reverse("login"), {"username": "nadie", "password": "x"})
         self.assertContains(resp, "Usuario o contraseña incorrectos")
 
 
 class SeguridadLoginTests(TestCase):
+    """Tests de seguridad login."""
     def setUp(self):
+        """Prepara los datos comunes de cada test."""
         User.objects.create_user("papa", password="Bidones.2026!")
 
     def intentar(self, clave, ip="127.0.0.1"):
+        """Intenta entrar con la clave dada desde una IP."""
         return self.client.post(reverse("login"), {"username": "papa", "password": clave}, REMOTE_ADDR=ip)
 
     def test_bloquea_despues_de_varios_intentos_fallidos(self):
+        """Prueba: bloquea despues de varios intentos fallidos."""
         from taller.servicios.seguridad import INTENTOS_MAX
         for _ in range(INTENTOS_MAX):
             self.assertContains(self.intentar("mal"), "Usuario o contraseña incorrectos")
@@ -41,17 +49,20 @@ class SeguridadLoginTests(TestCase):
         self.assertTrue(Auditoria.objects.filter(accion="LOGIN_BLOQUEADO").exists())
 
     def test_el_bloqueo_es_solo_desde_esa_ip(self):
+        """Prueba: el bloqueo es solo desde esa ip."""
         from taller.servicios.seguridad import INTENTOS_MAX
         for _ in range(INTENTOS_MAX):
             self.intentar("mal", ip="10.0.0.66")
         self.assertRedirects(self.intentar("Bidones.2026!", ip="10.0.0.1"), reverse("inicio"))
 
     def test_sesion_vence_por_inactividad(self):
+        """Prueba: sesion vence por inactividad."""
         from django.conf import settings
         self.assertTrue(settings.SESSION_SAVE_EVERY_REQUEST)
         self.assertLessEqual(settings.SESSION_COOKIE_AGE, 8 * 3600)
 
     def test_contrasenas_debiles_rechazadas(self):
+        """Prueba: contrasenas debiles rechazadas."""
         admin = User.objects.create_superuser("root", "", "x")
         self.client.force_login(admin)
         call_command("crear_roles", stdout=StringIO())

@@ -13,6 +13,7 @@ from .base import SUBTOTAL, AccesoMixin, vigentes
 
 
 def pagos_vigentes():
+    """Pagos que no están anulados."""
     return Pago.objects.filter(anulada_el__isnull=True)
 
 
@@ -29,10 +30,12 @@ def totales_mes(anio, mes):
 
 
 class ReportesView(AccesoMixin, TemplateView):
+    """Reportes para el Dueño: entregado, cobrado, deuda y caja."""
     template_name = "taller/reportes/reportes.html"
     permission_required = "taller.ver_reportes"
 
     def get_context_data(self, **kwargs):
+        """Calcula los totales históricos, los del mes elegido y los de los últimos meses."""
         ctx = super().get_context_data(**kwargs)
         hoy = timezone.localdate()
         # ?mes=2026-08  (si no viene, el mes actual)

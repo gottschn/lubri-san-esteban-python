@@ -34,12 +34,15 @@ class Pago(models.Model):
     motivo_anulacion = models.CharField("Motivo de la anulación", max_length=200, blank=True, editable=False)
 
     class Meta:
+        """Orden: los más nuevos primero."""
         ordering = ["-fecha", "-id"]
         constraints = [models.CheckConstraint(condition=models.Q(monto__gt=0), name="pago_monto_positivo")]
 
     @property
     def anulada(self):
+        """True si el pago está anulado."""
         return self.anulada_el is not None
 
     def __str__(self):
+        """Cliente, fecha y monto."""
         return f"Pago de {self.cliente} - {self.fecha:%d/%m/%Y} - $ {self.monto}"

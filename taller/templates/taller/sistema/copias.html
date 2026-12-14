@@ -1,0 +1,37 @@
+{% extends "taller/base.html" %}
+{% comment %}
+Copias de seguridad del programa de escritorio. El programa hace una por día solo;
+este botón hace una en el momento (por ejemplo antes de llevar la PC a arreglar).
+{% endcomment %}
+{% block title %}Copias de seguridad · San Esteban{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 mb-0">Copias de seguridad</h1>
+  <form method="post" action="{% url 'copia_hacer' %}">
+    {% csrf_token %}
+    <button class="btn btn-primario">Hacer copia ahora</button>
+  </form>
+</div>
+<p class="text-muted small mb-3">
+  El programa hace una copia por día al abrirse y otra antes de cada actualización. Se guardan las
+  últimas {{ conservar }} en <span class="text-break">{{ carpeta }}</span>.
+  Para tener una copia fuera de la PC, bajala y guardala en un pendrive o en el drive.
+</p>
+<div class="card table-responsive">
+  <table class="table table-sm table-hover align-middle mb-0">
+    <thead><tr><th>Fecha y hora</th><th>Tipo</th><th class="text-end d-none d-sm-table-cell">Tamaño</th><th></th></tr></thead>
+    <tbody>
+    {% for archivo, fecha, tamanio in copias %}
+      <tr>
+        <td class="text-nowrap">{{ fecha|date:"d/m/Y H:i" }}</td>
+        <td>{% if "manual" in archivo.name %}Manual{% elif "antes-de-actualizar" in archivo.name %}Antes de actualizar{% elif "antes-de-importar" in archivo.name %}Antes de importar{% else %}Diaria{% endif %}</td>
+        <td class="text-end text-nowrap d-none d-sm-table-cell">{{ tamanio|filesizeformat }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'copia_descargar' archivo.name %}">Bajar</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="text-center text-muted py-4">Todavía no hay copias.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

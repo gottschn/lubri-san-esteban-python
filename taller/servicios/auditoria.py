@@ -20,6 +20,7 @@ ACCIONES = {
     "USUARIO_BAJA": "Baja de usuario", "USUARIO_REACTIVACION": "Reactivación de usuario",
     "USUARIO_CLAVE": "Cambio de contraseña",
     "PRECIO_CLIENTE": "Precio especial", "EXPORTAR": "Exportación a Excel",
+    "COPIA_SEGURIDAD": "Copia de seguridad",
 }
 
 
@@ -30,23 +31,27 @@ def ip_de(request):
 
 
 def auditar(request, accion, detalle="", usuario=None):
+    """Guarda en la auditoría quién hizo qué, cuándo y desde qué IP."""
     usuario = usuario or (request.user if request is not None and request.user.is_authenticated else None)
     return Auditoria.objects.create(usuario=usuario, accion=accion, detalle=str(detalle)[:255], ip=ip_de(request))
 
 
 @receiver(user_logged_in)
 def al_entrar(sender, request, user, **kwargs):
+    """Registra cada inicio de sesión."""
     auditar(request, "LOGIN", f"{user.username} inició sesión", usuario=user)
 
 
 @receiver(user_logged_out)
 def al_salir(sender, request, user, **kwargs):
+    """Registra cada cierre de sesión."""
     if user is not None:
         auditar(request, "LOGOUT", f"{user.username} cerró sesión", usuario=user)
 
 
 @receiver(user_login_failed)
 def al_fallar(sender, credentials, request=None, **kwargs):
+    """Registra cada intento de login fallido (sin la contraseña)."""
     # Nunca se guarda la contraseña probada: solo el usuario que se intentó usar.
     from .seguridad import detalle_fallido  # import acá para evitar una importación circular
     auditar(request, "LOGIN_FALLIDO", detalle_fallido(credentials.get("username", "")))

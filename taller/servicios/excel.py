@@ -24,6 +24,7 @@ class Pesos(Decimal):
 
 
 def respuesta_excel(nombre_archivo, titulo, columnas, registros):
+    """Arma un archivo Excel con las columnas y registros dados y lo devuelve para bajar."""
     libro = Workbook()
     hoja = libro.active
     hoja.title = titulo[:31]  # Excel no acepta nombres de hoja más largos

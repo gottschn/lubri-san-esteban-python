@@ -1,0 +1,8 @@
+/* Fuentes servidas desde el propio sistema (sin internet): Inter y Barlow Condensed,
+   licencia SIL Open Font License (ver OFL-*.txt). Recortadas a caracteres latinos. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400 600; font-display: swap;
+             src: url("inter.woff") format("woff"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: swap;
+             src: url("barlow-condensed-semibold.woff") format("woff"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: swap;
+             src: url("barlow-condensed-bold.woff") format("woff"); }

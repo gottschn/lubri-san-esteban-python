@@ -11,9 +11,11 @@ from taller.models import Producto
 
 
 class Command(BaseCommand):
+    """Controla que el stock de cada producto coincida con su historial."""
     help = "Verifica que el historial de movimientos coincida con el stock de cada producto."
 
     def handle(self, *args, **options):
+        """Compara stock e historial y avisa las diferencias."""
         errores = 0
         for p in Producto.objects.filter(stock_de__isnull=True):
             suma = p.movimientos.aggregate(t=Sum("cantidad"))["t"] or 0

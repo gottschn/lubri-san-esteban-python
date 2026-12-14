@@ -59,6 +59,7 @@ class AccesoMixin(PermissionRequiredMixin):
     el permiso -> página 403 ("No tenés permiso")."""
 
     def handle_no_permission(self):
+        """Sin sesión, lleva al login; con sesión y sin permiso, error 403."""
         if not self.request.user.is_authenticated:
             return redirect_to_login(self.request.get_full_path(), self.get_login_url())
         raise PermissionDenied
@@ -70,6 +71,7 @@ class ConPermiso(AccesoMixin):
     accion = "view"
 
     def get_permission_required(self):
+        """Arma el permiso según la acción y el modelo (ej. taller.add_venta)."""
         return [f"taller.{self.accion}_{self.model._meta.model_name}"]
 
 
@@ -86,15 +88,19 @@ class ListadoBase(ConPermiso, ListView):
     columnas_excel = []
 
     def rango_fechas(self):
+        """Lee las fechas desde y hasta de la URL."""
         return parse_date(self.request.GET.get("desde") or ""), parse_date(self.request.GET.get("hasta") or "")
 
     def tiene_baja_logica(self):
+        """True si el modelo usa baja lógica."""
         return any(f.name == "activo" for f in self.model._meta.get_fields())
 
     def ver_bajas(self):
+        """True si se pidió ver los dados de baja."""
         return self.request.GET.get("bajas") == "1"
 
     def get_queryset(self):
+        """Aplica los filtros de activos, búsqueda y fechas."""
         qs = super().get_queryset()
         if self.tiene_baja_logica():
             # Por defecto solo los activos; con ?bajas=1, los dados de baja.
@@ -121,6 +127,7 @@ class ListadoBase(ConPermiso, ListView):
         return registros
 
     def get(self, request, *args, **kwargs):
+        """Muestra el listado o, si se pidió, lo exporta a Excel."""
         if request.GET.get("formato") == "xlsx" and self.columnas_excel:
             if not request.user.has_perm("taller.ver_reportes"):
                 raise PermissionDenied
@@ -131,6 +138,7 @@ class ListadoBase(ConPermiso, ListView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
+        """Agrega a la pantalla los filtros y los permisos de los botones."""
         ctx = super().get_context_data(**kwargs)
         ctx["q"] = self.request.GET.get("q", "")
         # Para mostrar u ocultar botones según el rol del usuario.
@@ -153,6 +161,7 @@ class FormularioBase(ConPermiso, SuccessMessageMixin):
     titulo = ""
 
     def get_context_data(self, **kwargs):
+        """Agrega el título y la dirección para volver."""
         ctx = super().get_context_data(**kwargs)
         ctx["titulo"] = self.titulo
         ctx["volver"] = self.success_url
@@ -165,20 +174,24 @@ class AuditadoMixin:
     accion_auditoria = ""
 
     def detalle_auditoria(self):
+        """Texto que queda en la auditoría."""
         return f"{self.model._meta.verbose_name.capitalize()}: {self.object}"
 
     def form_valid(self, form):
+        """Guarda y registra la acción en la auditoría."""
         respuesta = super().form_valid(form)
         auditar(self.request, self.accion_auditoria, self.detalle_auditoria())
         return respuesta
 
 
 class AltaBase(AuditadoMixin, FormularioBase, CreateView):
+    """Pantalla genérica de alta, con permiso y auditoría."""
     accion = "add"
     accion_auditoria = "ALTA"
 
 
 class ModificacionBase(AuditadoMixin, FormularioBase, UpdateView):
+    """Pantalla genérica de modificación, con permiso y auditoría."""
     accion = "change"
     accion_auditoria = "MODIFICACION"
 
@@ -193,6 +206,7 @@ class BajaBase(ConPermiso, FormView):
     success_url = None
 
     def dispatch(self, request, *args, **kwargs):
+        """Busca el registro antes de atender el pedido."""
         self.object = get_object_or_404(self.model, pk=kwargs["pk"])
         return super().dispatch(request, *args, **kwargs)
 
@@ -201,9 +215,11 @@ class BajaBase(ConPermiso, FormView):
         return None
 
     def aviso(self):
+        """Advertencia que se muestra antes de dar de baja (vacía por defecto)."""
         return ""
 
     def get(self, request, *args, **kwargs):
+        """Muestra la confirmación, salvo que ya esté dado de baja."""
         if not self.object.activo:
             messages.error(request, f"{self.object} ya estaba dado de baja.")
             return redirect(self.success_url)
@@ -214,12 +230,14 @@ class BajaBase(ConPermiso, FormView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
+        """Agrega el registro, el aviso y la dirección para volver."""
         ctx = super().get_context_data(**kwargs)
         ctx.update(object=self.object, aviso=self.aviso(), volver=self.success_url,
                    tipo=self.model._meta.verbose_name)
         return ctx
 
     def form_valid(self, form):
+        """Da de baja con el motivo y lo registra en la auditoría."""
         problema = self.impedimento()
         if problema:
             messages.error(self.request, problema)
@@ -232,10 +250,12 @@ class BajaBase(ConPermiso, FormView):
 
 
 class ReactivarBase(ConPermiso, View):
+    """Reactiva un registro dado de baja (por POST)."""
     accion = "delete"
     success_url = None
 
     def post(self, request, pk):
+        """Reactiva el registro y lo registra en la auditoría."""
         objeto = get_object_or_404(self.model, pk=pk)
         if not objeto.activo:
             objeto.reactivar()

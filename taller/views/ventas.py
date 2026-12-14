@@ -21,6 +21,7 @@ from .base import ConPermiso, ListadoBase, volver_seguro
 
 
 class VentaList(ListadoBase):
+    """Listado de ventas."""
     model = Venta
     template_name = "taller/ventas/lista.html"
     campos_busqueda = ["cliente__nombre", "items__producto__nombre"]
@@ -32,9 +33,11 @@ class VentaList(ListadoBase):
                       ("Atendió", lambda v: v.vendedor.username if v.vendedor else "")]
 
     def para_exportar(self, registros):
+        """Agrega a cada venta su estado de pago para el Excel."""
         return cc.con_estado(registros)
 
     def get_queryset(self):
+        """Ventas con cliente, vendedor y renglones, filtradas por estado."""
         qs = (super().get_queryset().select_related("cliente", "vendedor")
               .prefetch_related("items__producto"))
         estado = self.request.GET.get("estado")
@@ -47,6 +50,7 @@ class VentaList(ListadoBase):
         return qs
 
     def get_context_data(self, **kwargs):
+        """Agrega el filtro de estado y el estado de pago de cada venta."""
         ctx = super().get_context_data(**kwargs)
         ctx["estado"] = self.request.GET.get("estado", "")
         ctx["object_list"] = cc.con_estado(ctx["object_list"])  # solo las de esta página
@@ -63,18 +67,21 @@ class VentaCreate(ConPermiso, FormView):
     template_name = "taller/ventas/nueva.html"
 
     def get_initial(self):
+        """Completa el cliente si viene desde su cuenta."""
         inicial = super().get_initial()
         if "cliente" in self.request.GET:  # viene desde la cuenta del cliente
             inicial["cliente"] = self.request.GET["cliente"]
         return inicial
 
     def get_form(self, form_class=None):
+        """Oculta la autorización de crédito a quien no tiene permiso."""
         form = super().get_form(form_class)
         if not self.request.user.has_perm("taller.gestionar_credito"):
             form.fields.pop("autorizar_exceso")
         return form
 
     def get_context_data(self, **kwargs):
+        """Agrega los renglones de la venta."""
         ctx = super().get_context_data(**kwargs)
         ctx["items"] = kwargs.get("items") or VentaItemFormSet()
         # Para que el formulario muestre el precio que corresponde al elegir el cliente (JavaScript).
@@ -112,6 +119,7 @@ class VentaCreate(ConPermiso, FormView):
         return False
 
     def post(self, request, *args, **kwargs):
+        """Valida venta y renglones, controla el crédito y guarda todo junto."""
         form = self.get_form()
         items = VentaItemFormSet(request.POST)
         self.exceso = None
@@ -153,10 +161,12 @@ class VentaCreate(ConPermiso, FormView):
 
 
 class VentaRemito(ConPermiso, DetailView):
+    """Remito imprimible de una venta."""
     model = Venta
     template_name = "taller/ventas/remito.html"
 
     def get_context_data(self, **kwargs):
+        """Agrega los renglones al remito."""
         ctx = super().get_context_data(**kwargs)
         ctx["items"] = self.object.items.select_related("producto")
         ctx["fecha_local"] = timezone.localtime(self.object.fecha)
@@ -173,6 +183,7 @@ class VentaCobrar(ConPermiso, View):
     accion = "add"
 
     def get(self, request, pk):
+        """Lleva a registrar el pago de lo que falta de la venta."""
         venta = cc.con_estado([get_object_or_404(Venta, pk=pk)])[0]
         if venta.anulada or venta.saldo <= 0:
             messages.error(request, "Esa venta está anulada." if venta.anulada else "Esa venta ya está paga.")
@@ -193,21 +204,25 @@ class VentaAnular(ConPermiso, FormView):
     template_name = "taller/ventas/anular.html"
 
     def dispatch(self, request, *args, **kwargs):
+        """Busca la venta antes de atender el pedido."""
         self.venta = get_object_or_404(Venta, pk=kwargs["pk"])
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, *args, **kwargs):
+        """Muestra la confirmación, salvo que ya esté anulada."""
         if self.venta.anulada:
             messages.error(request, "Esa venta ya estaba anulada.")
             return redirect("venta_list")
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
+        """Agrega la venta y su estado de pago."""
         ctx = super().get_context_data(**kwargs)
         ctx["venta"] = cc.con_estado([self.venta])[0]
         return ctx
 
     def form_valid(self, form):
+        """Anula la venta, devuelve el stock y lo registra en la auditoría."""
         with transaction.atomic():
             # UPDATE condicionado: si dos personas anulan a la vez, solo una devuelve el stock.
             marcadas = Venta.objects.filter(pk=self.venta.pk, anulada_el__isnull=True).update(

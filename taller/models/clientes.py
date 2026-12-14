@@ -8,6 +8,7 @@ from .productos import Producto
 
 
 class Cliente(BajaLogica):
+    """Cliente del negocio (lubricentro, comercio, particular), con límite de crédito."""
     TIPOS = [("LUBRICENTRO", "Lubricentro"), ("COMERCIO", "Comercio"), ("OTRO", "Otro")]
 
     nombre = models.CharField(max_length=80, unique=True)
@@ -22,6 +23,7 @@ class Cliente(BajaLogica):
                                          help_text="Deuda máxima permitida. 0 = sin límite.")
 
     class Meta(BajaLogica.Meta):
+        """Orden por nombre."""
         abstract = False
         ordering = ["nombre"]
         permissions = [("gestionar_credito", "Puede definir límites de crédito y autorizar excesos")]
@@ -32,6 +34,7 @@ class Cliente(BajaLogica):
         return especial or producto.precio_venta
 
     def __str__(self):
+        """Nombre del cliente."""
         # Así se muestra el cliente en listas desplegables, admin, etc.
         return self.nombre
 
@@ -47,9 +50,11 @@ class PrecioCliente(models.Model):
     actualizado_el = models.DateTimeField(auto_now=True)
 
     class Meta:
+        """Un precio por cliente y producto."""
         verbose_name = "precio por cliente"
         verbose_name_plural = "precios por cliente"
         constraints = [models.UniqueConstraint(fields=["cliente", "producto"], name="un_precio_por_cliente_y_producto")]
 
     def __str__(self):
+        """Cliente, producto y precio."""
         return f"{self.cliente} - {self.producto.nombre}: {self.precio or 'lista'}"

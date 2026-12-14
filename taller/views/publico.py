@@ -17,6 +17,7 @@ class EstadoCuentaPublico(TemplateView):
     template_name = "taller/publico/estado_cuenta.html"
 
     def get_context_data(self, **kwargs):
+        """Busca al cliente por el link firmado y arma su estado de cuenta."""
         ctx = super().get_context_data(**kwargs)
         cliente_id = whatsapp.cliente_de_token(kwargs["token"])
         cliente = Cliente.objects.filter(pk=cliente_id, activo=True).first() if cliente_id else None

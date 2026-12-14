@@ -17,6 +17,7 @@ from .formato import pesos
 
 
 def armar_resumen(dias=7, hasta=None):
+    """Arma el resumen de los últimos días: vendido, cobrado, comprado, deuda y stock."""
     hasta = hasta or timezone.localdate()
     desde = hasta - timedelta(days=dias - 1)
     items = VentaItem.objects.filter(venta__anulada_el__isnull=True, venta__fecha__date__gte=desde,

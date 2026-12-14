@@ -16,6 +16,7 @@ from .base import AltaBase, ConPermiso, ListadoBase, volver_seguro
 
 
 class PagoList(ListadoBase):
+    """Listado de pagos."""
     model = Pago
     template_name = "taller/pagos/lista.html"
     campos_busqueda = ["cliente__nombre", "observacion"]
@@ -27,12 +28,14 @@ class PagoList(ListadoBase):
                       ("Anulado", lambda p: "Sí" if p.anulada else "")]
 
     def get_queryset(self):
+        """Pagos vigentes o anulados, según el filtro."""
         qs = super().get_queryset().select_related("cliente", "venta", "registrado_por")
         if self.request.GET.get("estado") == "anuladas":
             return qs.filter(anulada_el__isnull=False)
         return qs
 
     def get_context_data(self, **kwargs):
+        """Agrega el filtro de estado."""
         ctx = super().get_context_data(**kwargs)
         ctx["estado"] = self.request.GET.get("estado", "")
         return ctx
@@ -47,6 +50,7 @@ class PagoCreate(AltaBase):
     accion_auditoria = "NUEVO_PAGO"
 
     def get_initial(self):
+        """Completa cliente, venta y monto si vienen en la URL."""
         inicial = super().get_initial()
         for campo in ("cliente", "venta", "monto"):
             if self.request.GET.get(campo):
@@ -54,6 +58,7 @@ class PagoCreate(AltaBase):
         return inicial
 
     def get_context_data(self, **kwargs):
+        """Agrega la venta que se está cobrando, si hay."""
         ctx = super().get_context_data(**kwargs)
         venta_id = self.request.GET.get("venta") or self.request.POST.get("venta")
         if venta_id and str(venta_id).isdigit():
@@ -62,18 +67,22 @@ class PagoCreate(AltaBase):
         return ctx
 
     def get_success_url(self):
+        """Vuelve a la cuenta del cliente."""
         return volver_seguro(self.request, reverse("cliente_detalle", args=[self.object.cliente_id]))
 
     def detalle_auditoria(self):
+        """Detalle del pago para la auditoría."""
         p = self.object
         destino = f" (venta #{p.venta_id})" if p.venta_id else ""
         return f"Pago de {p.cliente} por {pesos(p.monto)} en {p.get_medio_display().lower()}{destino}"
 
     def form_valid(self, form):
+        """Guarda el pago con el usuario que lo registró."""
         form.instance.registrado_por = self.request.user
         return super().form_valid(form)
 
     def get_success_message(self, cleaned_data):
+        """Mensaje con la deuda o el saldo a favor que quedó."""
         cuenta = cc.cuenta_de(self.object.cliente)
         if cuenta.deuda:
             resto = f"Todavía debe {pesos(cuenta.deuda)}."
@@ -93,21 +102,25 @@ class PagoAnular(ConPermiso, FormView):
     template_name = "taller/pagos/anular.html"
 
     def dispatch(self, request, *args, **kwargs):
+        """Busca el pago antes de atender el pedido."""
         self.pago = get_object_or_404(Pago.objects.select_related("cliente"), pk=kwargs["pk"])
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, *args, **kwargs):
+        """Muestra la confirmación, salvo que ya esté anulado."""
         if self.pago.anulada:
             messages.error(request, "Ese pago ya estaba anulado.")
             return redirect("pago_list")
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
+        """Agrega el pago a la pantalla."""
         ctx = super().get_context_data(**kwargs)
         ctx["pago"] = self.pago
         return ctx
 
     def form_valid(self, form):
+        """Anula el pago con su motivo y lo registra en la auditoría."""
         p = self.pago
         marcados = Pago.objects.filter(pk=p.pk, anulada_el__isnull=True).update(
             anulada_el=timezone.now(), anulada_por=self.request.user, motivo_anulacion=form.cleaned_data["motivo"])

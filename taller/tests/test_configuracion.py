@@ -16,6 +16,7 @@ RAIZ = Path(__file__).resolve().parents[2]  # la carpeta que tiene manage.py
 
 
 class ConfiguracionTests(TestCase):
+    """Tests de configuracion."""
     def test_produccion_exige_clave_secreta(self):
         """Con DEBUG apagado y sin DJANGO_SECRET_KEY, la app no arranca (en vez de usar la de desarrollo)."""
         import os
@@ -29,21 +30,57 @@ class ConfiguracionTests(TestCase):
         self.assertIn("DJANGO_SECRET_KEY", r.stderr)
 
 
-class SoloPostgresTests(TestCase):
-    def test_sin_datos_de_la_base_no_arranca_y_dice_que_falta(self):
-        """El sistema usa solo PostgreSQL: sin conexión configurada no cae en otra base, avisa."""
+class MotorDeBaseTests(TestCase):
+    """Dos motores (PostgreSQL y SQLite del programa de escritorio), las mismas reglas."""
+
+    def test_postgres_sin_datos_de_la_base_no_arranca_y_dice_que_falta(self):
+        """Con PostgreSQL y sin conexión configurada no cae en otra base: avisa qué falta."""
         import os
         import subprocess
         import sys
-        entorno = {**os.environ, "DB_NAME": "", "DB_PASSWORD": ""}
+        entorno = {**os.environ, "DB_MOTOR": "postgres", "DB_NAME": "", "DB_PASSWORD": ""}
         r = subprocess.run([sys.executable, "manage.py", "check"], env=entorno, capture_output=True, text=True,
                            cwd=RAIZ)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Faltan DB_NAME, DB_PASSWORD", r.stderr)
 
-    def test_la_base_es_postgresql(self):
+    def test_motor_desconocido_no_arranca(self):
+        """Prueba: motor desconocido no arranca."""
+        import os
+        import subprocess
+        import sys
+        entorno = {**os.environ, "DB_MOTOR": "mysql"}
+        r = subprocess.run([sys.executable, "manage.py", "check"], env=entorno, capture_output=True, text=True,
+                           cwd=RAIZ)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("DB_MOTOR", r.stderr)
+
+    def test_la_base_es_la_configurada(self):
+        """Prueba: la base es la configurada."""
+        from django.conf import settings
         from django.db import connection
-        self.assertEqual(connection.vendor, "postgresql")
+        esperado = {"postgres": "postgresql", "sqlite": "sqlite"}[settings.DB_MOTOR]
+        self.assertEqual(connection.vendor, esperado)
+
+    def test_la_base_rechaza_borrar_y_retocar_la_auditoria(self):
+        """En SQLite la regla "nada se borra" la cumplen triggers (en PostgreSQL, los permisos de
+        lubri_app, que se prueban en GitHub Actions porque los tests corren como lubri_admin)."""
+        from django.db import IntegrityError, connection, transaction
+
+        from taller.models import Auditoria, Cliente
+        if connection.vendor != "sqlite":
+            self.skipTest("En PostgreSQL lo comprueba GitHub Actions con el usuario lubri_app")
+        cliente = Cliente.objects.create(nombre="Para borrar")
+        registro = Auditoria.objects.create(accion="LOGIN", detalle="x")
+        for intento in (cliente.delete,
+                        lambda: Auditoria.objects.filter(pk=registro.pk).update(detalle="retocado"),
+                        lambda: Auditoria.objects.filter(pk=registro.pk).delete(),
+                        lambda: User.objects.create_user("borrable").delete()):
+            with self.subTest(intento=intento), self.assertRaises(IntegrityError), transaction.atomic():
+                intento()
+        self.assertTrue(Cliente.objects.filter(pk=cliente.pk).exists())
+        registro.refresh_from_db()
+        self.assertEqual(registro.detalle, "x")
 
 
 class BasesDelSistemaTests(TestCase):
@@ -51,6 +88,7 @@ class BasesDelSistemaTests(TestCase):
     o un admin que las rompe, este test falla."""
 
     def test_ningun_admin_permite_borrar(self):
+        """Prueba: ningun admin permite borrar."""
         from django.contrib import admin
         from django.test import RequestFactory
         pedido = RequestFactory().get("/admin/")
@@ -61,6 +99,7 @@ class BasesDelSistemaTests(TestCase):
                 self.assertFalse(model_admin.has_delete_permission(pedido))
 
     def test_admin_no_modifica_stock(self):
+        """Prueba: admin no modifica stock."""
         from django.contrib import admin
         from django.test import RequestFactory
         pedido = RequestFactory().get("/admin/")
@@ -71,6 +110,7 @@ class BasesDelSistemaTests(TestCase):
         self.assertIn("stock", admin.site._registry[Producto].readonly_fields)
 
     def test_todo_modelo_tiene_baja_logica_o_anulacion(self):
+        """Prueba: todo modelo tiene baja logica o anulacion."""
         from django.apps import apps
 
         from taller.models import BajaLogica
@@ -88,7 +128,9 @@ class BasesDelSistemaTests(TestCase):
 
 
 class PWATests(TestCase):
+    """Tests de p w a."""
     def test_manifest_service_worker_y_pagina_sin_conexion(self):
+        """Prueba: manifest service worker y pagina sin conexion."""
         import json
         manifest = json.loads(self.client.get("/manifest.webmanifest").content)
         self.assertEqual(manifest["display"], "standalone")
@@ -98,3 +140,15 @@ class PWATests(TestCase):
         self.assertContains(sw, reverse("offline"))
         self.assertContains(self.client.get(reverse("offline")), "Sin conexión")
         self.assertContains(self.client.get(reverse("login")), 'rel="manifest"')
+
+    def test_las_pantallas_no_dependen_de_internet(self):
+        """Bootstrap y las fuentes se sirven desde el propio sistema: el programa de escritorio
+        tiene que verse bien aunque la PC no tenga internet."""
+        from django.contrib.staticfiles import finders
+        html = self.client.get(reverse("login")).content.decode()
+        for externo in ("cdn.jsdelivr", "fonts.googleapis", "fonts.gstatic"):
+            self.assertNotIn(externo, html)
+        for archivo in ("taller/vendor/bootstrap/bootstrap.min.css", "taller/vendor/bootstrap/bootstrap.bundle.min.js",
+                        "taller/vendor/fuentes/fuentes.css", "taller/vendor/fuentes/inter.woff"):
+            with self.subTest(archivo=archivo):
+                self.assertIsNotNone(finders.find(archivo))

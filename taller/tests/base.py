@@ -27,6 +27,7 @@ class BaseTest(TestCase):
     variantes bc y ba, y un usuario dueño (superusuario)."""
 
     def setUp(self):
+        """Prepara los datos comunes de cada test."""
         self.admin = User.objects.create_superuser("admin", "", "admin1234")
         self.client.force_login(self.admin)
         self.cliente = Cliente.objects.create(nombre="Lubricentro Colón")
@@ -37,6 +38,7 @@ class BaseTest(TestCase):
         self.ba = Producto.objects.create(nombre="Bidón de agua", codigo="ba", precio_venta=Decimal("1800"), stock_de=self.bidon)
 
     def stock(self):
+        """Stock actual del bidón, leído de la base."""
         self.bidon.refresh_from_db()
         return self.bidon.stock
 
@@ -61,4 +63,5 @@ class BaseTest(TestCase):
         return self.client.post(reverse("pago_create"), datos)
 
     def estado(self, venta):
+        """Estado de pago calculado de una venta."""
         return cc.con_estado([Venta.objects.get(pk=venta.pk)])[0]

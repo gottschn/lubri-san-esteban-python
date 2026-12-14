@@ -14,6 +14,7 @@ from .base import AltaBase, BajaBase, ConPermiso, ListadoBase, ModificacionBase,
 
 
 class ProductoList(ListadoBase):
+    """Listado de productos."""
     model = Producto
     template_name = "taller/productos/lista.html"
     campos_busqueda = ["nombre", "codigo"]
@@ -23,10 +24,12 @@ class ProductoList(ListadoBase):
                       ("Toma el stock de", lambda p: p.stock_de.nombre if p.stock_de else "")]
 
     def get_queryset(self):
+        """Productos con el producto del que toman stock."""
         return super().get_queryset().select_related("stock_de")
 
 
 class ProductoCreate(AltaBase):
+    """Alta de productos."""
     model = Producto
     form_class = ProductoForm
     success_url = reverse_lazy("producto_list")
@@ -34,6 +37,7 @@ class ProductoCreate(AltaBase):
     titulo = "Nuevo producto"
 
     def form_valid(self, form):
+        """Guarda el producto y registra su stock inicial en el historial."""
         # El stock inicial no se guarda directo: entra como movimiento "Stock inicial".
         inicial = form.instance.stock
         form.instance.stock = 0
@@ -45,6 +49,7 @@ class ProductoCreate(AltaBase):
 
 
 class ProductoUpdate(ModificacionBase):
+    """Modificación de productos."""
     model = Producto
     form_class = ProductoForm
     success_url = reverse_lazy("producto_list")
@@ -52,6 +57,7 @@ class ProductoUpdate(ModificacionBase):
     titulo = "Editar producto"
 
     def form_valid(self, form):
+        """Guarda los cambios; si cambió el stock, lo ajusta con su historial."""
         # Si el dueño cambió el stock a mano (por un conteo, una rotura), se registra como
         # "Ajuste manual" por la diferencia, en vez de pisar el número sin dejar rastro.
         nuevo = form.instance.stock
@@ -77,11 +83,13 @@ class ProductoMovimientos(ConPermiso, ListView):
     paginate_by = 25
 
     def get_queryset(self):
+        """Historial de stock del producto."""
         self.producto = get_object_or_404(Producto.objects.select_related("stock_de"), pk=self.kwargs["pk"])
         return (MovimientoStock.objects.filter(producto=self.producto.producto_stock)
                 .select_related("usuario", "venta__cliente", "compra__proveedor"))
 
     def get_context_data(self, **kwargs):
+        """Agrega el producto a la pantalla."""
         ctx = super().get_context_data(**kwargs)
         ctx["producto"] = self.producto.producto_stock
         ctx["variantes"] = self.producto.producto_stock.variantes.all()
@@ -89,10 +97,12 @@ class ProductoMovimientos(ConPermiso, ListView):
 
 
 class ProductoBaja(BajaBase):
+    """Baja lógica de productos."""
     model = Producto
     success_url = reverse_lazy("producto_list")
 
     def impedimento(self):
+        """No se puede dar de baja si tiene variantes activas."""
         activas = self.object.variantes.filter(activo=True)
         if activas.exists():
             nombres = " y ".join(v.nombre for v in activas)
@@ -100,16 +110,19 @@ class ProductoBaja(BajaBase):
         return None
 
     def aviso(self):
+        """Avisa si todavía tiene stock."""
         if self.object.stock_de is None and self.object.stock:
             return f"Todavía tiene {self.object.stock} unidades en stock. Quedan registradas en su historial."
         return ""
 
 
 class ProductoReactivar(ReactivarBase):
+    """Reactivación de productos."""
     model = Producto
     success_url = reverse_lazy("producto_list")
 
     def post(self, request, pk):
+        """Reactiva el producto si el producto del que depende está activo."""
         producto = get_object_or_404(Producto, pk=pk)
         if producto.stock_de and not producto.stock_de.activo:
             messages.error(request, f"Primero reactivá {producto.stock_de}, del que toma el stock.")

@@ -6,6 +6,8 @@ Crea los roles, dos usuarios de prueba y carga los DATOS REALES del Excel
   empleado / empleado1234  -> rol Empleado
 El ADMINISTRADOR no se crea acá: solo desde la base, con `python manage.py createsuperuser`.
 Si la base ya tiene ventas, no vuelve a cargar los datos (no duplica).
+Con --sin-usuarios carga solo los datos (lo usa el programa de escritorio en el primer inicio:
+ahí los usuarios los crea el administrador, no hay contraseñas de prueba).
 """
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -23,11 +25,19 @@ from . import datos_excel as datos
 
 
 class Command(BaseCommand):
+    """Carga roles, usuarios de prueba y los datos de la planilla Excel."""
     help = "Carga roles, usuarios y los datos reales del Excel."
 
+    def add_arguments(self, parser):
+        """Opción --sin-usuarios."""
+        parser.add_argument("--sin-usuarios", action="store_true",
+                            help="No crear los usuarios de prueba dueno y empleado.")
+
     def handle(self, *args, **options):
+        """Ejecuta la carga completa."""
         call_command("crear_roles", stdout=self.stdout)
-        self.crear_usuarios()
+        if not options["sin_usuarios"]:
+            self.crear_usuarios()
         if Venta.objects.exists():
             self.stdout.write("La base ya tiene ventas: no se cargan los datos de nuevo.")
             return
@@ -36,6 +46,7 @@ class Command(BaseCommand):
         self.resumen()
 
     def crear_usuarios(self):
+        """Crea los usuarios de prueba dueno y empleado con su rol."""
         for usuario, clave, rol in [("dueno", "dueno1234", "Dueño"), ("empleado", "empleado1234", "Empleado")]:
             if not User.objects.filter(username=usuario).exists():
                 u = User.objects.create_user(usuario, password=clave)
@@ -44,6 +55,7 @@ class Command(BaseCommand):
                           "(el administrador se crea con: python manage.py createsuperuser)")
 
     def cargar_datos(self):
+        """Carga productos, clientes, proveedores, compras, ventas y pagos del Excel."""
         # Productos: el bidón 5 L tiene el stock; bc y ba salen de él.
         bidon = Producto.objects.create(nombre="Bidón 5 L", capacidad="5 L", stock_minimo=100)
         primera_fecha = min(date.fromisoformat(v[1]) for v in datos.VENTAS)
@@ -97,6 +109,7 @@ class Command(BaseCommand):
                 PrecioCliente.objects.create(cliente=clientes[cliente], producto=por_codigo[codigo], precio=precio)
 
     def resumen(self):
+        """Muestra los totales cargados para compararlos con la planilla."""
         bidon = Producto.objects.get(nombre="Bidón 5 L")
         entregado = sum((i.subtotal for i in VentaItem.objects.all()), Decimal("0"))
         cobrado = sum((p.monto for p in Pago.objects.all()), Decimal("0"))

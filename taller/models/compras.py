@@ -28,15 +28,19 @@ class Compra(models.Model):
     motivo_anulacion = models.CharField("Motivo de la anulación", max_length=200, blank=True, editable=False)
 
     class Meta:
+        """Orden: las más nuevas primero."""
         ordering = ["-fecha", "-id"]
 
     @property
     def anulada(self):
+        """True si la compra está anulada."""
         return self.anulada_el is not None
 
     @property
     def precio_unitario(self):
+        """Precio de cada unidad, redondeado a centavos."""
         return (self.total / self.cantidad).quantize(Decimal("0.01"))
 
     def __str__(self):
+        """Fecha, cantidad y producto."""
         return f"{self.fecha:%d/%m/%Y} - {self.cantidad} x {self.producto.nombre}"

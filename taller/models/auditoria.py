@@ -16,10 +16,12 @@ class Auditoria(models.Model):
     ip = models.GenericIPAddressField("IP", null=True, blank=True)
 
     class Meta:
+        """Orden (lo más nuevo primero) y nombres."""
         ordering = ["-fecha", "-id"]
         verbose_name = "registro de auditoría"
         verbose_name_plural = "auditoría"
         default_permissions = ("view",)  # nadie puede agregar, cambiar ni borrar a mano
 
     def __str__(self):
+        """Fecha, usuario y acción del registro."""
         return f"{timezone.localtime(self.fecha):%d/%m/%Y %H:%M} {self.usuario or '-'} {self.accion}"

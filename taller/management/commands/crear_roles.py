@@ -24,9 +24,11 @@ ROLES = {
 
 
 class Command(BaseCommand):
+    """Crea o actualiza los roles Dueño y Empleado con sus permisos."""
     help = "Crea los roles Dueño y Empleado con sus permisos."
 
     def handle(self, *args, **options):
+        """Asigna a cada rol sus permisos."""
         permisos_taller = Permission.objects.filter(content_type__app_label="taller")
         for nombre, permisos in ROLES.items():
             grupo, _ = Group.objects.get_or_create(name=nombre)

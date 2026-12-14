@@ -20,12 +20,14 @@ class AuditoriaList(ListadoBase):
                       ("IP", lambda r: r.ip or "")]
 
     def get_queryset(self):
+        """Registros de auditoría, filtrados por acción si se pidió."""
         qs = super().get_queryset().select_related("usuario")
         if self.request.GET.get("accion") in ACCIONES:
             qs = qs.filter(accion=self.request.GET["accion"])
         return qs
 
     def get_context_data(self, **kwargs):
+        """Agrega la lista de acciones para el filtro."""
         ctx = super().get_context_data(**kwargs)
         ctx["acciones"] = ACCIONES
         ctx["accion"] = self.request.GET.get("accion", "")

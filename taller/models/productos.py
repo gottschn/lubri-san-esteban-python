@@ -10,6 +10,7 @@ from .base import PRECIO_POSITIVO, BajaLogica, StockInsuficiente
 
 
 class Producto(BajaLogica):
+    """Producto que se compra y vende; puede tomar el stock de otro (bc y ba usan el del Bidón 5 L)."""
     nombre = models.CharField(max_length=80, unique=True)
     codigo = models.CharField("Código", max_length=10, blank=True, help_text="Ej.: bc, ba")
     capacidad = models.CharField(max_length=20, blank=True, help_text="Ej.: 5 L, 250 ml")
@@ -28,11 +29,13 @@ class Producto(BajaLogica):
                                  help_text="Para productos que salen del stock de otro (bc y ba del bidón 5 L)")
 
     class Meta(BajaLogica.Meta):
+        """Orden por nombre."""
         abstract = False
         ordering = ["nombre"]
 
     @property
     def se_vende(self):
+        """True si el producto tiene precio de venta."""
         return self.precio_venta is not None
 
     @property
@@ -42,10 +45,12 @@ class Producto(BajaLogica):
 
     @property
     def stock_disponible(self):
+        """Stock real, el propio o el del producto del que depende."""
         return self.producto_stock.stock
 
     @property
     def stock_bajo(self):
+        """True si el stock llegó al mínimo."""
         return self.stock_de is None and self.stock_minimo > 0 and self.stock <= self.stock_minimo
 
     def mover_stock(self, cantidad, tipo, *, usuario=None, detalle="", venta=None, compra=None, fecha=None):
@@ -73,6 +78,7 @@ class Producto(BajaLogica):
             usuario=usuario, detalle=detalle, venta=venta, compra=compra, fecha=fecha or timezone.now())
 
     def __str__(self):
+        """Nombre y código del producto."""
         return f"{self.nombre} ({self.codigo})" if self.codigo else self.nombre
 
 
@@ -101,9 +107,11 @@ class MovimientoStock(models.Model):
     compra = models.ForeignKey("taller.Compra", on_delete=models.SET_NULL, null=True, blank=True, related_name="movimientos")
 
     class Meta:
+        """Orden: los más nuevos primero."""
         ordering = ["-fecha", "-id"]
         verbose_name = "movimiento de stock"
         verbose_name_plural = "movimientos de stock"
 
     def __str__(self):
+        """Fecha, tipo, cantidad y producto."""
         return f"{self.fecha:%d/%m/%Y} {self.get_tipo_display()} {self.cantidad:+d} {self.producto.nombre}"

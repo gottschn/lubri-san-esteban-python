@@ -16,6 +16,7 @@ from .base import AltaBase, ConPermiso, ListadoBase, ModificacionBase
 
 
 class CompraList(ListadoBase):
+    """Listado de compras."""
     model = Compra
     template_name = "taller/compras/lista.html"
     campos_busqueda = ["proveedor__nombre", "producto__nombre"]
@@ -26,18 +27,21 @@ class CompraList(ListadoBase):
                       ("Anulada", lambda c: "Sí" if c.anulada else "")]
 
     def get_queryset(self):
+        """Compras vigentes o anuladas, según el filtro."""
         qs = super().get_queryset().select_related("proveedor", "producto")
         if self.request.GET.get("estado") == "anuladas":
             return qs.filter(anulada_el__isnull=False)
         return qs
 
     def get_context_data(self, **kwargs):
+        """Agrega el filtro de estado."""
         ctx = super().get_context_data(**kwargs)
         ctx["estado"] = self.request.GET.get("estado", "")
         return ctx
 
 
 class CompraCreate(AltaBase):
+    """Alta de compras."""
     model = Compra
     form_class = CompraForm
     success_url = reverse_lazy("compra_list")
@@ -46,10 +50,12 @@ class CompraCreate(AltaBase):
     accion_auditoria = "NUEVA_COMPRA"
 
     def detalle_auditoria(self):
+        """Detalle de la compra para la auditoría."""
         c = self.object
         return f"Compra #{c.pk} a {c.proveedor}: {c.cantidad} {c.producto.nombre} por {pesos(c.total)}"
 
     def form_valid(self, form):
+        """Guarda la compra y suma el stock, todo junto."""
         # transaction.atomic: o se guarda todo (compra + stock) o nada.
         with transaction.atomic():
             respuesta = super().form_valid(form)
@@ -60,6 +66,7 @@ class CompraCreate(AltaBase):
 
 
 class CompraUpdate(ModificacionBase):
+    """Modificación de compras."""
     model = Compra
     form_class = CompraForm
     success_url = reverse_lazy("compra_list")
@@ -68,13 +75,16 @@ class CompraUpdate(ModificacionBase):
     accion_auditoria = "EDITAR_COMPRA"
 
     def detalle_auditoria(self):
+        """Detalle de la compra modificada para la auditoría."""
         c = self.object
         return f"Compra #{c.pk} a {c.proveedor}: ahora {c.cantidad} {c.producto.nombre} por {pesos(c.total)}"
 
     def get_queryset(self):
+        """Solo se editan compras vigentes."""
         return Compra.objects.filter(anulada_el__isnull=True)  # una compra anulada no se edita
 
     def form_valid(self, form):
+        """Guarda los cambios y ajusta el stock por la diferencia."""
         anterior = Compra.objects.select_related("producto").get(pk=self.object.pk)
         nueva = form.instance
         try:
@@ -107,21 +117,25 @@ class CompraAnular(ConPermiso, FormView):
     template_name = "taller/compras/anular.html"
 
     def dispatch(self, request, *args, **kwargs):
+        """Busca la compra antes de atender el pedido."""
         self.compra = get_object_or_404(Compra.objects.select_related("producto", "proveedor"), pk=kwargs["pk"])
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, *args, **kwargs):
+        """Muestra la confirmación, salvo que ya esté anulada."""
         if self.compra.anulada:
             messages.error(request, "Esa compra ya estaba anulada.")
             return redirect("compra_list")
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
+        """Agrega la compra a la pantalla."""
         ctx = super().get_context_data(**kwargs)
         ctx["compra"] = self.compra
         return ctx
 
     def form_valid(self, form):
+        """Anula la compra y descuenta el stock, si alcanza."""
         c = self.compra
         try:
             with transaction.atomic():
