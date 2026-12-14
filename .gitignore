@@ -17,3 +17,8 @@ postgres/*_LOCAL.sql
 Thumbs.db
 *.log
 .ruff_cache/
+*.sqlite3
+*.sqlite3-*
+staticfiles/
+build/
+dist/

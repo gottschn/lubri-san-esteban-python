@@ -36,7 +36,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 - 🧪 Venta, Compra y MovimientoStock son **solo lectura**: el admin guarda directo en la base y
   se saltearía el movimiento de stock. Producto tiene `stock` como solo lectura.
 
-### En PostgreSQL
+### En la base (PostgreSQL y SQLite)
 - La app se conecta como `lubri_app`, que **no tiene permiso DELETE ni TRUNCATE**:
   aunque el código intentara borrar, la base lo rechaza.
 - Excepción: las tablas de sesiones y de relaciones usuario/grupo/permiso
@@ -44,6 +44,9 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 - 🧪 (GitHub Actions) En `taller_auditoria` la app solo puede **agregar** (sin UPDATE): el registro no se puede retocar
   (`TABLAS_SOLO_AGREGAR` en `taller/apps.py`).
 - Los permisos se aplican solos después de cada `migrate` (señal `post_migrate`). No otorgarlos a mano.
+- 🧪 **SQLite (programa de escritorio)**: no tiene usuarios con permisos, así que la misma regla la cumplen
+  **triggers** que rechazan todo DELETE en las tablas `taller_*`, `auth_user` y `auth_group`, y todo UPDATE en
+  `taller_auditoria` (`proteger_sqlite` en `taller/apps.py`, también después de cada `migrate`).
 
 ---
 
@@ -91,12 +94,13 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 | Rol | Puede |
 |-----|-------|
-| Administrador | Gestionar usuarios (Usuarios) y entrar a /admin/. **Se crea solo desde la base** |
+| Administrador | Gestionar usuarios (Usuarios) y entrar a /admin/. **Se crea solo desde la base o el instalador** |
 | Dueño | Todo lo del negocio: reportes, compras, bajas, anulaciones, límites de crédito, auditoría |
 | Empleado | Ver y cargar clientes y ventas, registrar pagos, ver productos |
 
 - 🧪 El **administrador** (superusuario) se crea **únicamente** con `python manage.py createsuperuser`.
-  Ni la app, ni /admin/, ni `cargar_demo` pueden crear otro administrador o modificar uno existente.
+  En el programa de escritorio, el equivalente es la ventana del **primer inicio** (solo aparece si no hay
+  ningún administrador). Ni la app, ni /admin/, ni `cargar_demo` pueden crear otro administrador o modificar uno existente.
 - 🧪 Solo el administrador ve **Usuarios**: crea Dueños y Empleados, cambia rol y contraseña, desactiva
   y reactiva. Todo queda en la auditoría.
 
@@ -136,11 +140,14 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 
 - La clave secreta, el modo debug y las contraseñas de la base van en `.env`, **nunca en el código**
   ni en GitHub. `.env.example` muestra las variables sin valores reales.
-- La única base es **PostgreSQL** (desarrollo, tests y producción). Sin los datos de conexión en
-  el `.env` la app no arranca y dice qué falta.
+- 🧪 Dos motores, el mismo código (`DB_MOTOR`): **PostgreSQL** para desarrollo, GitHub Actions y la versión
+  online; **SQLite** para el programa de escritorio. Con PostgreSQL, sin los datos de conexión en el `.env`
+  la app no arranca y dice qué falta. Los tests pasan en los dos.
+- Nada específico de un motor fuera de `config/settings.py` y `taller/apps.py` (siempre preguntando
+  `connection.vendor`).
 - `migrate`, `makemigrations` y `test` usan `lubri_admin`; todo lo demás, `lubri_app`.
 - 🧪 Con `DJANGO_DEBUG=0` la app no arranca si la clave secreta es la de desarrollo.
-- No se suben: `.env`, `venv/`, `__pycache__/`, `postgres/*_LOCAL.sql`.
+- No se suben: `.env`, `venv/`, `__pycache__/`, `postgres/*_LOCAL.sql`, `*.sqlite3`, `build/`, `dist/`.
 
 ---
 
@@ -171,5 +178,17 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 ## 11. Tests
 
 - Cada regla nueva o bug corregido lleva su test en `taller/tests/` (en el archivo de su tema).
-- Antes de subir: `python manage.py test` (121 tests). GitHub Actions los corre en un
+- Antes de subir: `python manage.py test` (135 tests). GitHub Actions los corre en un
   PostgreSQL temporal, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.
+  En paralelo, en Windows: los tests con SQLite, arma `SanEsteban.exe`, lo prueba y arma el instalador.
+
+## 12. Programa de escritorio
+
+- 🧪 Las pantallas no dependen de internet: Bootstrap y fuentes se sirven desde `taller/static/taller/vendor/`.
+  Nada de CDN en los templates.
+- 🧪 Copias de seguridad: una por día, otra antes de cada actualización de la base y las manuales del Dueño
+  (menú **Copias**, solo en el escritorio). Cada copia se verifica (`integrity_check`), se guardan las últimas 30
+  y las manuales y descargas quedan en la auditoría (`COPIA_SEGURIDAD`).
+- Los datos viven fuera de la carpeta del programa (`%LOCALAPPDATA%\SanEsteban`): instalar, actualizar o
+  desinstalar nunca toca la base.
+- El servidor del programa escucha solo en `127.0.0.1` (no es accesible desde otra PC de la red).

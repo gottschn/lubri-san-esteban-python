@@ -13,12 +13,15 @@ límite de crédito, auditoría, login y roles.
 - El stock solo cambia con `Producto.mover_stock()`; nunca asignar `stock` directamente.
 - Todo admin hereda de `SinBorrarAdmin` / `SoloLecturaAdmin`.
 - Secretos solo en `.env`.
+- Dos motores, un código: PostgreSQL (desarrollo, CI, online) y SQLite (programa de escritorio,
+  `ESCRITORIO.md`). Nada específico de un motor fuera de `taller/apps.py` y `config/settings.py`.
 - Si una regla tiene que cambiar, primero se actualiza `BASES_DEL_SISTEMA.md`.
 
 ## Comandos
 
 ```bash
-python manage.py test             # 121 tests; tienen que pasar antes de subir
+python manage.py test             # 135 tests; tienen que pasar antes de subir
+DB_MOTOR=sqlite python manage.py test   # los mismos, con la base del programa de escritorio
 python manage.py makemigrations   # después de cambiar algo en taller/models/
 ruff check .                      # estilo e imports (pip install ruff)
 python manage.py migrate          # también aplica roles y permisos de PostgreSQL
@@ -26,7 +29,9 @@ python manage.py cargar_demo      # usuarios de prueba y datos del Excel
 python manage.py createsuperuser  # el administrador (única forma de crearlo)
 python manage.py verificar_stock  # el stock coincide con el historial
 python manage.py resumen_semanal  # resumen de la semana (--email para mandarlo)
+python manage.py exportar_escritorio sanesteban.sqlite3   # datos de PostgreSQL → programa de escritorio
 python manage.py runserver
+python -m escritorio.lanzador      # el programa de escritorio desde el código
 ```
 
 ## Dónde está cada cosa
@@ -37,10 +42,14 @@ Arquitectura MVC separada por capa y por módulo (detalle en `ARQUITECTURA.md`):
 - `taller/views/<módulo>.py`: controladores; clases base en `taller/views/base.py`
 - `taller/urls/<módulo>.py`: rutas, juntadas en `taller/urls/__init__.py`
 - `taller/forms/<módulo>.py`: validaciones; comunes en `taller/forms/base.py`
-- `taller/servicios/`: cuenta_corriente (deudas FIFO), auditoria, seguridad, whatsapp, excel, resumen, formato
+- `taller/servicios/`: cuenta_corriente (deudas FIFO), auditoria, seguridad, whatsapp, excel, resumen, formato,
+  copias (backups SQLite), contexto (datos para todos los templates)
 - `taller/templates/taller/<módulo>/`: pantallas; `comunes/` y `parciales/` para lo compartido
 - `taller/templates/pwa/`: manifest y service worker (no cachear pantallas con datos)
 - `taller/tests/test_<tema>.py`: tests; datos comunes en `taller/tests/base.py`
-- `taller/admin.py`: panel /admin/ sin borrados · `taller/apps.py`: permisos de PostgreSQL después de `migrate`
-- `taller/management/commands/`: crear_roles, cargar_demo, verificar_stock, resumen_semanal
+- `taller/admin.py`: panel /admin/ sin borrados · `taller/apps.py`: después de `migrate`, permisos de
+  PostgreSQL o triggers de SQLite
+- `taller/static/taller/vendor/`: Bootstrap y fuentes locales (nada de CDN: el programa anda sin internet)
+- `escritorio/`: lanzador del .exe, primer inicio, spec de PyInstaller e instalador (ver `ESCRITORIO.md`)
+- `taller/management/commands/`: crear_roles, cargar_demo, verificar_stock, resumen_semanal, exportar_escritorio
 - `postgres/crear_base.sql`: crear base y usuarios en DBeaver

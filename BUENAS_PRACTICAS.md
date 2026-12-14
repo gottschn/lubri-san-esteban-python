@@ -135,6 +135,8 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
 - Links con `{% url 'nombre' pk %}`, nunca rutas escritas a mano.
 - Plata con `floatformat:"2g"`; fechas con `date:"d/m/Y"`.
 - Ocultar un botón **no** es seguridad: la vista igual controla el permiso.
+- Nada de CDN (`https://cdn...`, Google Fonts): las librerías van en `taller/static/taller/vendor/`
+  y se usan con `{% static %}`. El programa de escritorio no tiene internet.
 
 ## 7. Seguridad
 
@@ -150,7 +152,11 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
   `test_pago_mayor_a_la_deuda_queda_a_cuenta`.
 - Estructura: **preparar** (crear datos) → **actuar** (un POST) → **verificar** (asserts).
 - Probá también lo que **no** debe pasar: el Empleado recibe 403, el stock no baja de 0.
-- Antes de subir: `python manage.py test` (corre sobre PostgreSQL, igual que en producción).
+- Antes de subir: `python manage.py test` (PostgreSQL). Si tocaste algo de la base, también
+  `DB_MOTOR=sqlite python manage.py test` (el programa de escritorio); GitHub Actions corre los dos.
+- Nada de SQL propio de un motor (`ILIKE`, `DISTINCT ON`, `select_for_update`, `contrib.postgres`) en
+  modelos, vistas o servicios: el ORM tiene que andar igual en PostgreSQL y en SQLite.
+- Archivos temporales en tests: `carpeta_temporal()` de `tests/test_escritorio.py` (en Windows SQLite tarda en soltar el archivo).
 
 ## 9. Git y GitHub
 
@@ -173,7 +179,7 @@ Para botones de filtro: `href="{% querystring estado='anuladas' page=None %}"` (
 ## Checklist antes de cada push
 
 - [ ] `python manage.py makemigrations --check` sin cambios pendientes
-- [ ] `python manage.py test` en verde
+- [ ] `python manage.py test` en verde (y con `DB_MOTOR=sqlite` si tocaste la base)
 - [ ] `python manage.py verificar_stock` sin diferencias
 - [ ] `git status` no muestra `.env` ni `*_LOCAL.sql`
 - [ ] Si cambió una regla: actualizado `BASES_DEL_SISTEMA.md`

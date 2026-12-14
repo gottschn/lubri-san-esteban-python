@@ -23,10 +23,44 @@ Sistema de gestión para la venta de bidones a lubricentros y comercios.
 - **Reportes** (solo dueño): entregado, cobrado, deuda, comprado, caja y mes a mes.
 - **Historial de stock**: cada compra, venta, anulación y ajuste queda registrado con usuario y motivo
   (Productos → Movimientos). `python manage.py verificar_stock` controla que el historial cuadre.
+- **Programa de escritorio** (`SanEsteban.exe` + instalador): anda en una PC sin internet, con la base
+  en un archivo, copias de seguridad automáticas y el mismo código. Ver `ESCRITORIO.md`.
 - **Las ventas no se borran**: se anulan con motivo; quedan en el historial y dejan de contar en deudas.
   (7 clientes, 5 proveedores, 14 compras, 45 entregas).
 
-## Cómo correrlo (Windows)
+## Prueba rápida (sin instalar PostgreSQL)
+
+Para probarlo en cualquier PC con Python 3.10 o superior, usando SQLite (la base queda en un archivo):
+
+```bash
+python -m venv venv
+venv\Scripts\activate                 # Linux/Mac: source venv/bin/activate
+pip install -r requirements.txt
+set DB_MOTOR=sqlite                   # PowerShell: $env:DB_MOTOR="sqlite" · Linux/Mac: export DB_MOTOR=sqlite
+python manage.py migrate
+python manage.py cargar_demo          # usuarios de prueba y datos del Excel
+python manage.py runserver
+```
+
+Abrir http://127.0.0.1:8000 y entrar con `dueno` / `dueno1234` o `empleado` / `empleado1234`.
+Tests: `python manage.py test` (135 tests).
+
+## Contenidos de Programación 1 aplicados
+
+| Contenido | Dónde está en el proyecto |
+|-----------|---------------------------|
+| Entorno virtual (venv) y `requirements.txt` | Instalación de arriba |
+| Módulos externos | **Django** (framework web), **openpyxl** (Excel), **psycopg** (PostgreSQL) |
+| Módulos propios | `taller/servicios/` (deudas, auditoría, WhatsApp, Excel, copias), `taller/models/`, `taller/views/` |
+| Funciones con una sola responsabilidad | Ej.: `cuenta_de(cliente)`, `validar_no_futura(fecha)`, `Producto.mover_stock()` |
+| Docstrings (PEP 257) | En todos los módulos, clases y funciones; `ruff` lo controla (regla D1) |
+| Estilo PEP 8 | `ruff check .` (configuración en `ruff.toml`), también en GitHub Actions |
+| Manejo de errores (`try/except`) | Stock insuficiente al vender, comprar o anular; link vencido del cliente; mes inválido en reportes; copias de seguridad |
+| Lectura y escritura de archivos | Exporta listados a Excel, lee el `.env`, escribe el registro y las copias de la base |
+| Estructuras de datos | Listas, diccionarios y dataclasses en `servicios/cuenta_corriente.py` |
+| Tests | `taller/tests/`: 135 tests automáticos |
+
+## Cómo correrlo con PostgreSQL (Windows)
 
 Requisito: Python 3.10 o superior. Abrir una consola **en esta carpeta** (la que tiene `manage.py`):
 
@@ -57,8 +91,9 @@ y correr de nuevo `migrate`, `cargar_demo` y `createsuperuser`.
 ## Configuración (variables de entorno)
 
 La clave secreta, el modo debug y la base de datos se leen de variables de entorno.
-Copiá `.env.example` como `.env` y completalo. **El sistema usa solo PostgreSQL**: sin los datos de
-la base en el `.env`, no arranca y avisa qué falta.
+Copiá `.env.example` como `.env` y completalo. Para desarrollar se usa **PostgreSQL**: sin los datos de
+la base en el `.env`, no arranca y avisa qué falta. El programa de escritorio usa **SQLite**
+(`DB_MOTOR=sqlite`), con las mismas reglas: ver `ESCRITORIO.md`.
 
 ## PostgreSQL (con DBeaver)
 
@@ -75,7 +110,8 @@ la base en el `.env`, no arranca y avisa qué falta.
 - Clientes, proveedores y productos se **dan de baja** con motivo (baja lógica: `activo=False`,
   fecha, usuario y motivo) y se pueden reactivar desde "Ver dados de baja".
 - Ventas y compras se **anulan** con motivo; el stock vuelve y queda en el historial.
-- En PostgreSQL la propia base rechaza cualquier `DELETE` del usuario de la app.
+- En PostgreSQL la propia base rechaza cualquier `DELETE` del usuario de la app; en el programa de
+  escritorio (SQLite) lo rechazan triggers.
 
 ## Subir a GitHub
 

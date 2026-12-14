@@ -3,7 +3,7 @@ line-length = 120
 extend-exclude = ["taller/migrations"]
 
 [lint]
-select = ["E", "F", "I", "W"]
+select = ["E", "F", "I", "W", "D1"]  # D1: todo módulo, clase y función con docstring (PEP 257)
 ignore = ["E501"]  # algunas líneas de templates/consultas largas se dejan así por legibilidad
 
 [lint.isort]

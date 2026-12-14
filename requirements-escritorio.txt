@@ -1,0 +1,7 @@
+# Lo que hace falta para ARMAR el programa de escritorio (SanEsteban.exe) en Windows.
+#   pip install -r requirements-escritorio.txt
+#   pyinstaller escritorio/sanesteban.spec --noconfirm
+-r requirements.txt
+waitress>=3.0.2,<4.0        # servidor web que corre dentro del programa
+pywebview>=5.3,<6.0         # ventana propia (usa el Edge WebView2 que ya trae Windows)
+pyinstaller>=6.10,<7.0      # arma el .exe

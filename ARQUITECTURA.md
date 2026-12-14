@@ -35,6 +35,7 @@ lubricentro/
 ├── manage.py
 ├── config/                     configuración (settings.py lee el .env) y URLs raíz (login, PWA)
 ├── postgres/                   scripts para crear la base y los usuarios en DBeaver
+├── escritorio/                 programa de escritorio (.exe): lanzador, primer inicio, PyInstaller, instalador
 └── taller/                     la app
     ├── models/                 MODELO ─ un archivo por parte del negocio
     │   ├── base.py             validadores, StockInsuficiente, BajaLogica (abstracto)
@@ -49,6 +50,7 @@ lubricentro/
     │   ├── base.py             clases base: ListadoBase, AltaBase, ModificacionBase, BajaBase, permisos
     │   ├── panel.py · clientes.py · proveedores.py · productos.py · compras.py
     │   ├── ventas.py · pagos.py · reportes.py · auditoria.py · usuarios.py
+    │   ├── sistema.py          copias de seguridad (solo escritorio)
     │   └── publico.py          páginas sin login (estado de cuenta del cliente)
     ├── urls/                   RUTAS ─ un archivo por módulo, se juntan en urls/__init__.py
     ├── forms/                  FORMULARIOS ─ base.py (comunes) + uno por módulo
@@ -59,6 +61,8 @@ lubricentro/
     │   ├── whatsapp.py         links wa.me y link firmado para el cliente
     │   ├── excel.py            exportar a .xlsx
     │   ├── resumen.py          resumen semanal
+    │   ├── copias.py           copias de seguridad (programa de escritorio)
+    │   ├── contexto.py         datos para todos los templates (menú)
     │   └── formato.py          importes en pesos
     ├── templates/
     │   ├── taller/             VISTA
@@ -69,12 +73,12 @@ lubricentro/
     │   │       reportes/ auditoria/ usuarios/ publico/
     │   ├── registration/       login.html (nombre que pide Django)
     │   └── pwa/                manifest y service worker
-    ├── static/taller/          logo e íconos
+    ├── static/taller/          logo, íconos y vendor/ (Bootstrap y fuentes, sin CDN)
     ├── management/commands/    crear_roles, cargar_demo, verificar_stock, resumen_semanal
     ├── migrations/             historial de cambios de la base (no se editan)
     ├── tests/                  TESTS ─ uno por tema (test_ventas.py, test_pagos_y_credito.py, ...)
     ├── admin.py                panel /admin/ (sin borrados)
-    └── apps.py                 al migrar: roles y permisos de PostgreSQL
+    └── apps.py                 al migrar: roles, permisos de PostgreSQL o triggers de SQLite
 ```
 
 ## Reglas de dependencia
@@ -95,5 +99,11 @@ lubricentro/
 4. `taller/urls/vehiculos.py` + una línea en `taller/urls/__init__.py`.
 5. `taller/templates/taller/vehiculos/lista.html`.
 6. `taller/tests/test_vehiculos.py`.
+
+## Una base, dos motores
+
+El mismo código corre sobre **PostgreSQL** (desarrollo, GitHub Actions, versión online) y **SQLite**
+(programa de escritorio). Se elige con `DB_MOTOR` en `config/settings.py`; lo único distinto por
+motor es cómo la base protege los datos (`taller/apps.py`: permisos o triggers). Detalle en `ESCRITORIO.md`.
 
 Receta completa en `BUENAS_PRACTICAS.md`; reglas que no se pueden romper en `BASES_DEL_SISTEMA.md`.
