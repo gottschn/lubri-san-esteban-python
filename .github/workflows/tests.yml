@@ -39,7 +39,7 @@ jobs:
         run: |
           sed -e "s/CAMBIAR_CLAVE_ADMIN/$DB_ADMIN_PASSWORD/; s/CAMBIAR_CLAVE_APP/$DB_PASSWORD/" postgres/crear_base.sql \
             | psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1
-      - name: Revisar estilo e imports (ruff)
+      - name: Revisar estilo, imports y docstrings (ruff)
         run: pip install ruff && ruff check .
       - name: Revisar que no falten migraciones
         run: python manage.py makemigrations --check --dry-run
@@ -62,3 +62,49 @@ jobs:
             echo "ERROR: lubri_app pudo modificar la auditoría"; exit 1
           fi
           echo "OK: PostgreSQL rechazó modificar la auditoría"
+
+  # Programa de escritorio: en una máquina Windows limpia corre los tests con SQLite, arma
+  # SanEsteban.exe, lo abre en modo prueba y arma el instalador. El instalador queda para
+  # bajar en la pestaña Actions -> la corrida -> Artifacts -> SanEsteban-Instalador.
+  escritorio:
+    runs-on: windows-latest
+    env:
+      DB_MOTOR: sqlite
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r requirements-escritorio.txt
+      - name: Correr los tests con SQLite (la base del programa de escritorio)
+        run: python manage.py test
+      - name: Armar SanEsteban.exe
+        run: pyinstaller escritorio/sanesteban.spec --noconfirm
+      - name: Probar el .exe (primer inicio, datos del Excel, pantallas y estilos)
+        shell: pwsh
+        env:
+          SANESTEBAN_DATOS: ${{ runner.temp }}\prueba-sanesteban
+          SANESTEBAN_ADMIN_USUARIO: admin
+          SANESTEBAN_ADMIN_CLAVE: Prueba-CI-2026
+          SANESTEBAN_CARGAR_EXCEL: "1"
+        run: |
+          $p = Start-Process dist\SanEsteban\SanEsteban.exe -ArgumentList "--prueba" -Wait -PassThru
+          Get-Content "$env:SANESTEBAN_DATOS\registro.log"
+          if ($p.ExitCode -ne 0) { throw "El .exe falló la prueba" }
+      - name: Armar el instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $env:Path += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+            if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+            $env:Path += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          iscc /DVersion=1.0.${{ github.run_number }} escritorio\instalador.iss
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SanEsteban-Instalador
+          path: dist/SanEsteban-Instalador.exe
+          if-no-files-found: ignore
+          retention-days: 30

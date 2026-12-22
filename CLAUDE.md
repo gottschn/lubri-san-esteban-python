@@ -20,7 +20,7 @@ límite de crédito, auditoría, login y roles.
 ## Comandos
 
 ```bash
-python manage.py test             # 135 tests; tienen que pasar antes de subir
+python manage.py test             # 144 tests; tienen que pasar antes de subir
 DB_MOTOR=sqlite python manage.py test   # los mismos, con la base del programa de escritorio
 python manage.py makemigrations   # después de cambiar algo en taller/models/
 ruff check .                      # estilo e imports (pip install ruff)

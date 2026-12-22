@@ -71,6 +71,77 @@ class CopiasServicioTests(TestCase):
                 self.assertIsNone(copias.buscar(nombre, self.destino))
 
 
+class CopiaAfueraYRestaurarTests(TestCase):
+    """Copia en una carpeta extra (Drive o pendrive) y vuelta a una copia."""
+
+    def setUp(self):
+        """Base de prueba, carpeta de copias y carpeta extra temporales."""
+        self.tmp = carpeta_temporal()
+        self.addCleanup(self.tmp.cleanup)
+        raiz = Path(self.tmp.name)
+        self.base = base_de_prueba(raiz)
+        self.extra = raiz / "drive"
+        self.extra.mkdir()
+        parche = mock.patch.object(copias, "archivo_base", return_value=self.base)
+        parche.start()
+        self.addCleanup(parche.stop)
+        ajustes = override_settings(DB_MOTOR="sqlite", BACKUPS_DIR=str(raiz / "copias"))
+        ajustes.enable()
+        self.addCleanup(ajustes.disable)
+
+    def filas(self, archivo):
+        """Cantidad de filas de la tabla de prueba."""
+        con = sqlite3.connect(archivo)
+        try:
+            return con.execute("SELECT count(*) FROM t").fetchone()[0]
+        finally:
+            con.close()
+
+    def test_sin_carpeta_extra_la_copia_queda_solo_en_la_pc(self):
+        """Prueba: sin carpeta extra, la copia queda solo en la PC."""
+        archivo, problema = copias.copia_completa("manual")
+        self.assertEqual(problema, "")
+        self.assertEqual(list(self.extra.iterdir()), [])
+        self.assertTrue(archivo.exists())
+
+    def test_con_carpeta_extra_cada_copia_se_guarda_tambien_afuera(self):
+        """Prueba: con carpeta extra, cada copia se guarda también ahí."""
+        copias.elegir_carpeta_extra(str(self.extra))
+        archivo, problema = copias.copia_completa("manual")
+        self.assertEqual(problema, "")
+        self.assertTrue((self.extra / archivo.name).exists())
+
+    def test_carpeta_extra_que_no_existe_no_se_acepta(self):
+        """Prueba: no se puede elegir una carpeta que no existe."""
+        with self.assertRaises(copias.CopiaError):
+            copias.elegir_carpeta_extra(str(self.extra / "no-existe"))
+
+    def test_si_se_desconecta_el_pendrive_la_copia_igual_se_hace_y_avisa(self):
+        """Prueba: si la carpeta extra desaparece, la copia en la PC se hace igual y se avisa."""
+        copias.elegir_carpeta_extra(str(self.extra))
+        self.extra.rmdir()
+        archivo, problema = copias.copia_completa("manual")
+        self.assertTrue(archivo.exists())
+        self.assertIn("no está disponible", problema)
+
+    def test_volver_a_una_copia_recupera_los_datos_y_guarda_lo_de_antes(self):
+        """Prueba: volver a una copia deja la base como estaba y guarda antes el estado actual."""
+        copia = copias.hacer_copia("manual")
+        con = sqlite3.connect(self.base)
+        con.execute("INSERT INTO t VALUES (2)")
+        con.commit()
+        con.close()
+        self.assertEqual(self.filas(self.base), 2)
+        resguardo = copias.restaurar(copia)
+        self.assertEqual(self.filas(self.base), 1)        # volvió a como estaba
+        self.assertEqual(self.filas(resguardo), 2)        # lo de antes no se perdió
+        self.assertIn("antes-de-restaurar", resguardo.name)
+
+    def test_fecha_de_una_copia(self):
+        """Prueba: la fecha de una copia se lee de su nombre."""
+        self.assertEqual(copias.fecha_de("sanesteban-2026-12-22_153000-manual.sqlite3").hour, 15)
+
+
 class CopiasPantallaTests(BaseTest):
     """Tests de copias pantalla."""
     def setUp(self):
@@ -111,6 +182,35 @@ class CopiasPantallaTests(BaseTest):
         self.client.force_login(empleado)
         self.assertEqual(self.client.get(reverse("copias")).status_code, 403)
         self.assertEqual(self.client.post(reverse("copia_hacer")).status_code, 403)
+
+    def test_el_dueno_elige_una_carpeta_extra(self):
+        """Prueba: el Dueño elige la carpeta extra y queda auditado."""
+        extra = Path(self.tmp.name) / "drive"
+        extra.mkdir()
+        respuesta = self.client.post(reverse("copia_carpeta_extra"), {"carpeta": str(extra)}, follow=True)
+        self.assertContains(respuesta, "se guarda también en")
+        self.assertEqual(len(list(extra.glob("sanesteban-*.sqlite3"))), 1)
+        self.assertTrue(Auditoria.objects.filter(accion="COPIA_SEGURIDAD", detalle__contains="Carpeta extra").exists())
+
+    def test_volver_a_una_copia_pide_confirmar(self):
+        """Prueba: sin tildar la confirmación no se restaura nada."""
+        self.client.post(reverse("copia_hacer"))
+        nombre = copias.listar()[0][0].name
+        self.assertContains(self.client.get(reverse("copia_restaurar", args=[nombre])), "Volver a esta copia")
+        with mock.patch.object(copias, "restaurar") as restaurar:
+            self.client.post(reverse("copia_restaurar", args=[nombre]), {})
+            restaurar.assert_not_called()
+
+    def test_volver_a_una_copia_confirmada(self):
+        """Prueba: con la confirmación se restaura, se audita y se cierra la sesión."""
+        self.client.post(reverse("copia_hacer"))
+        nombre = copias.listar()[0][0].name
+        with mock.patch.object(copias, "restaurar", return_value=Path("sanesteban-x-antes-de-restaurar.sqlite3")) as r:
+            respuesta = self.client.post(reverse("copia_restaurar", args=[nombre]), {"confirmo": "si"})
+        r.assert_called_once()
+        self.assertContains(respuesta, "el sistema volvió a la copia")
+        self.assertTrue(Auditoria.objects.filter(detalle__startswith="Vuelta a la copia").exists())
+        self.assertEqual(self.client.get(reverse("copias")).status_code, 302)  # hay que entrar de nuevo
 
     def test_copias_solo_por_post(self):
         """Prueba: copias solo por post."""

@@ -156,7 +156,7 @@ def preparar_base(admin_desde_entorno=False):
         ejecutor = MigrationExecutor(connection)
         if ejecutor.migration_plan(ejecutor.loader.graph.leaf_nodes()):
             log.info("Hay actualizaciones de la base: copia antes de aplicarlas")
-            copias.hacer_copia("antes-de-actualizar")
+            copias.copia_completa("antes-de-actualizar")
     call_command("migrate", interactive=False, verbosity=0)
 
     if not User.objects.filter(is_superuser=True).exists():

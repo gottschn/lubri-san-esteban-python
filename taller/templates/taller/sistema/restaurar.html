@@ -1,0 +1,29 @@
+{% extends "taller/base.html" %}
+{% comment %}
+Confirmación antes de volver a una copia de seguridad. Lo cargado después de esa copia deja de
+verse, pero no se pierde: antes de restaurar se guarda la base actual como otra copia.
+{% endcomment %}
+{% block title %}Volver a una copia · San Esteban{% endblock %}
+{% block content %}
+<div class="card mx-auto" style="max-width: 40rem">
+  <div class="card-body">
+    <h1 class="h4">Volver a la copia del {{ fecha|date:"d/m/Y" }} a las {{ fecha|date:"H:i" }}</h1>
+    <p>El sistema va a quedar <strong>exactamente como estaba en ese momento</strong>. Todo lo que se cargó después
+      (ventas, pagos, compras, clientes) va a dejar de verse.</p>
+    <p class="small text-muted">No se pierde nada para siempre: antes de cambiar, el programa guarda el estado actual
+      como otra copia ("Antes de volver a otra copia"). Si te equivocaste, podés volver a esa.</p>
+    <p class="small text-muted">Después de volver, hay que entrar de nuevo con usuario y contraseña.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="confirmo" value="si" id="confirmo" required>
+        <label class="form-check-label" for="confirmo">Entiendo que el sistema vuelve a como estaba en esa fecha.</label>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-danger">Volver a esta copia</button>
+        <a class="btn btn-outline-secondary" href="{% url 'copias' %}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

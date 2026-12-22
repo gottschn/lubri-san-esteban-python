@@ -178,7 +178,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 ## 11. Tests
 
 - Cada regla nueva o bug corregido lleva su test en `taller/tests/` (en el archivo de su tema).
-- Antes de subir: `python manage.py test` (135 tests). GitHub Actions los corre en un
+- Antes de subir: `python manage.py test` (144 tests). GitHub Actions los corre en un
   PostgreSQL temporal, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.
   En paralelo, en Windows: los tests con SQLite, arma `SanEsteban.exe`, lo prueba y arma el instalador.
 
@@ -189,6 +189,10 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 - 🧪 Copias de seguridad: una por día, otra antes de cada actualización de la base y las manuales del Dueño
   (menú **Copias**, solo en el escritorio). Cada copia se verifica (`integrity_check`), se guardan las últimas 30
   y las manuales y descargas quedan en la auditoría (`COPIA_SEGURIDAD`).
+- 🧪 **Copia fuera de la PC**: si el Dueño elige una carpeta extra (Drive o pendrive), cada copia se guarda
+  también ahí. Si no está disponible, la copia local se hace igual y se avisa.
+- 🧪 **Volver a una copia**: pide confirmación, guarda antes el estado actual ("antes-de-restaurar"), queda en la
+  auditoría y cierra la sesión. Nunca se pierde nada sin una copia que lo guarde.
 - Los datos viven fuera de la carpeta del programa (`%LOCALAPPDATA%\SanEsteban`): instalar, actualizar o
   desinstalar nunca toca la base.
 - El servidor del programa escucha solo en `127.0.0.1` (no es accesible desde otra PC de la red).
