@@ -35,13 +35,22 @@ SanEsteban.exe ──> escritorio/lanzador.py
 - **Sin internet**: Bootstrap y las fuentes vienen dentro del programa (`taller/static/taller/vendor/`).
 - Si algo falla al abrir, aparece un aviso y el detalle queda en `%LOCALAPPDATA%\SanEsteban\registro.log`.
 
+## Copia fuera de la PC
+
+En **Copias → Copia fuera de esta PC**, el Dueño elige una carpeta de Google Drive (con "Drive para
+escritorio" instalado) o de un pendrive. Desde ese momento cada copia (la diaria, la de antes de
+actualizar y las manuales) se guarda también ahí, y se conservan las últimas 30. Si la carpeta no está
+disponible (pendrive desconectado), la copia en la PC se hace igual y la pantalla avisa.
+
 ## Volver a una copia de seguridad
 
-1. Cerrar San Esteban.
-2. Abrir `%LOCALAPPDATA%\SanEsteban` (pegarlo en la barra del Explorador de archivos).
-3. Renombrar `sanesteban.sqlite3` a `sanesteban-viejo.sqlite3` (y si están, también `sanesteban.sqlite3-wal` y `-shm`, agregándoles `-viejo`).
-4. Copiar la copia elegida de `Documentos\SanEsteban\copias` a esa carpeta y renombrarla `sanesteban.sqlite3`.
-5. Abrir San Esteban.
+En **Copias**, botón **Volver a esta** en la copia elegida → tildar la confirmación → **Volver a esta copia**.
+Antes de cambiar, el programa guarda el estado actual como "Antes de volver a otra copia", así que si
+fue un error se puede volver a esa. Queda en la auditoría y hay que entrar de nuevo con usuario y contraseña.
+
+A mano (por ejemplo si el programa no abre): cerrar San Esteban, abrir `%LOCALAPPDATA%\SanEsteban`,
+renombrar `sanesteban.sqlite3` a `sanesteban-viejo.sqlite3`, copiar ahí la copia elegida de
+`Documentos\SanEsteban\copias` con el nombre `sanesteban.sqlite3` y abrir el programa.
 
 ## Pasar los datos de PostgreSQL al programa
 
@@ -62,6 +71,17 @@ Si el archivo de destino ya existe hace falta `--reemplazar` (y el anterior qued
 **Automático (recomendado)**: cada push corre el job `escritorio` de GitHub Actions en una máquina Windows:
 tests con SQLite → `SanEsteban.exe` → prueba del .exe → instalador. Se baja en
 **Actions → la corrida → Artifacts → SanEsteban-Instalador**.
+
+**Publicar una versión** (link fijo, sin vencimiento): crear una etiqueta y subirla.
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+GitHub Actions arma el instalador y lo publica en **Releases → San Esteban v1.0.0**. Para la próxima
+versión, `v1.0.1`, `v1.1.0`, etc. Si el repositorio es privado, para descargarlo hay que entrar con una
+cuenta de GitHub que tenga acceso.
 
 **En tu PC** (Windows, Python 3.12):
 

@@ -15,8 +15,29 @@ este botón hace una en el momento (por ejemplo antes de llevar la PC a arreglar
 <p class="text-muted small mb-3">
   El programa hace una copia por día al abrirse y otra antes de cada actualización. Se guardan las
   últimas {{ conservar }} en <span class="text-break">{{ carpeta }}</span>.
-  Para tener una copia fuera de la PC, bajala y guardala en un pendrive o en el drive.
 </p>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h2 class="h6 mb-1">Copia fuera de esta PC</h2>
+    {% if carpeta_extra and extra_disponible %}
+      <p class="small mb-2 text-success">Cada copia se guarda también en <span class="text-break">{{ carpeta_extra }}</span>.</p>
+    {% elif carpeta_extra %}
+      <p class="small mb-2 text-danger">La carpeta <span class="text-break">{{ carpeta_extra }}</span> no está disponible:
+        revisá que el pendrive esté puesto o que Google Drive esté abierto.</p>
+    {% else %}
+      <p class="small mb-2 text-muted">Si la PC se rompe, las copias de arriba se pierden con ella. Elegí una carpeta de
+        Google Drive (con "Drive para escritorio" instalado) o de un pendrive, y cada copia se guarda también ahí.</p>
+    {% endif %}
+    <form method="post" action="{% url 'copia_carpeta_extra' %}" class="d-flex flex-wrap gap-2">
+      {% csrf_token %}
+      <input type="text" name="carpeta" class="form-control form-control-sm flex-grow-1" style="max-width: 32rem"
+             value="{{ carpeta_extra|default_if_none:'' }}" placeholder="Ej.: G:\Mi unidad\SanEsteban">
+      <button class="btn btn-sm btn-outline-secondary">Guardar carpeta</button>
+    </form>
+    <p class="small text-muted mt-2 mb-0">Para dejar de copiar afuera, borrá la carpeta y guardá.</p>
+  </div>
+</div>
 <div class="card table-responsive">
   <table class="table table-sm table-hover align-middle mb-0">
     <thead><tr><th>Fecha y hora</th><th>Tipo</th><th class="text-end d-none d-sm-table-cell">Tamaño</th><th></th></tr></thead>
@@ -24,9 +45,12 @@ este botón hace una en el momento (por ejemplo antes de llevar la PC a arreglar
     {% for archivo, fecha, tamanio in copias %}
       <tr>
         <td class="text-nowrap">{{ fecha|date:"d/m/Y H:i" }}</td>
-        <td>{% if "manual" in archivo.name %}Manual{% elif "antes-de-actualizar" in archivo.name %}Antes de actualizar{% elif "antes-de-importar" in archivo.name %}Antes de importar{% else %}Diaria{% endif %}</td>
+        <td>{% if "manual" in archivo.name %}Manual{% elif "antes-de-actualizar" in archivo.name %}Antes de actualizar{% elif "antes-de-importar" in archivo.name %}Antes de importar{% elif "antes-de-restaurar" in archivo.name %}Antes de volver a otra copia{% else %}Diaria{% endif %}</td>
         <td class="text-end text-nowrap d-none d-sm-table-cell">{{ tamanio|filesizeformat }}</td>
-        <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'copia_descargar' archivo.name %}">Bajar</a></td>
+        <td class="text-end text-nowrap">
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'copia_descargar' archivo.name %}">Bajar</a>
+          <a class="btn btn-sm btn-outline-danger" href="{% url 'copia_restaurar' archivo.name %}">Volver a esta</a>
+        </td>
       </tr>
     {% empty %}
       <tr><td colspan="4" class="text-center text-muted py-4">Todavía no hay copias.</td></tr>

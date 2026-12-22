@@ -1,0 +1,14 @@
+{% extends "taller/base.html" %}
+{% comment %}Se muestra después de volver a una copia: la sesión se cerró porque la base cambió.{% endcomment %}
+{% block title %}Copia restaurada · San Esteban{% endblock %}
+{% block content %}
+<div class="card mx-auto" style="max-width: 40rem">
+  <div class="card-body">
+    <h1 class="h4">Listo: el sistema volvió a la copia</h1>
+    <p>Ahora está como en la copia <span class="text-break">{{ copia.name }}</span>.</p>
+    <p class="small text-muted">Lo que había antes quedó guardado en <span class="text-break">{{ resguardo.name }}</span>,
+      por si hay que volver.</p>
+    <a class="btn btn-primario" href="{% url 'login' %}">Entrar de nuevo</a>
+  </div>
+</div>
+{% endblock %}

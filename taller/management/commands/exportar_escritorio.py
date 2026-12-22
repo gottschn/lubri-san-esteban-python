@@ -62,8 +62,11 @@ class Command(BaseCommand):
                 self.stdout.write("Copiando los datos...")
                 # Claves naturales: usuarios y roles se enlazan por su nombre (no por número), así
                 # coinciden con los roles que ya armó el migrate del archivo nuevo.
-                call_command("dumpdata", exclude=EXCLUIR, natural_foreign=True, natural_primary=True,
-                             output=str(volcado), indent=None, verbosity=0)
+                # El archivo se escribe en UTF-8 a mano: en Windows, dumpdata usaría la codificación
+                # del sistema (cp1252) y loaddata no podría leer las ñ y los acentos.
+                with open(volcado, "w", encoding="utf-8") as archivo_json:
+                    call_command("dumpdata", exclude=EXCLUIR, natural_foreign=True, natural_primary=True,
+                                 stdout=archivo_json, indent=None, verbosity=0)
                 call_command("loaddata", str(volcado), database=ALIAS, verbosity=0)
             diferencias = self.comparar()
         finally:
