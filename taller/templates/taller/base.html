@@ -126,6 +126,7 @@
         <li class="nav-item"><a class="nav-link {% if url == 'inicio' %}active{% endif %}" href="{% url 'inicio' %}">Panel</a></li>
         <li class="nav-item"><a class="nav-link {% if 'venta' in url %}active{% endif %}" href="{% url 'venta_list' %}">Ventas</a></li>
         <li class="nav-item"><a class="nav-link {% if 'cliente' in url %}active{% endif %}" href="{% url 'cliente_list' %}">Clientes</a></li>
+        {% if perms.taller.view_cliente %}<li class="nav-item"><a class="nav-link {% if url == 'a_cobrar' %}active{% endif %}" href="{% url 'a_cobrar' %}">A cobrar</a></li>{% endif %}
         {% if perms.taller.view_pago %}
         <li class="nav-item"><a class="nav-link {% if 'pago' in url %}active{% endif %}" href="{% url 'pago_list' %}">Pagos</a></li>
         {% endif %}
@@ -161,6 +162,13 @@
 {% endif %}
 
 <main class="{% block main_class %}container pb-5{% endblock %}">
+  {% if version_nueva and perms.taller.ver_reportes %}
+  <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>Hay una versión nueva de San Esteban: <strong>{{ version_nueva.version }}</strong>.
+      Descargá el instalador y ejecutalo; los datos no se tocan.</span>
+    <a class="btn btn-sm btn-primario" href="{{ version_nueva.url }}" target="_blank" rel="noopener">Descargar</a>
+  </div>
+  {% endif %}
   {% for m in messages %}
     <div class="alert {% if m.tags == 'error' %}alert-danger{% else %}alert-ok{% endif %} alert-dismissible fade show">{{ m }}
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>

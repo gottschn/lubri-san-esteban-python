@@ -21,6 +21,7 @@ ACCIONES = {
     "USUARIO_CLAVE": "Cambio de contraseña",
     "PRECIO_CLIENTE": "Precio especial", "EXPORTAR": "Exportación a Excel",
     "COPIA_SEGURIDAD": "Copia de seguridad",
+    "RECORDATORIO": "Recordatorio de deuda",
 }
 
 

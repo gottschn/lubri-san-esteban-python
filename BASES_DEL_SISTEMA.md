@@ -178,7 +178,7 @@ Los datos del negocio quedan siempre en la base, para poder auditar quién hizo 
 ## 11. Tests
 
 - Cada regla nueva o bug corregido lleva su test en `taller/tests/` (en el archivo de su tema).
-- Antes de subir: `python manage.py test` (144 tests). GitHub Actions los corre en un
+- Antes de subir: `python manage.py test` (156 tests). GitHub Actions los corre en un
   PostgreSQL temporal, carga los datos del Excel, corre `verificar_stock` y comprueba que la base rechace los DELETE.
   En paralelo, en Windows: los tests con SQLite, arma `SanEsteban.exe`, lo prueba y arma el instalador.
 

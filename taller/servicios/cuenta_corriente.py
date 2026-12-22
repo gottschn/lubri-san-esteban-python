@@ -163,3 +163,46 @@ def deudores():
                       "entregas": len(mias),
                       "excedido": bool(cliente.limite_credito) and cuenta.deuda > cliente.limite_credito})
     return sorted(lista, key=lambda d: -d["deuda"])
+
+
+# Tramos de antigüedad de la deuda: (clave, título, desde el día, hasta el día).
+TRAMOS = [("0-30", "Hasta 30 días", 0, 30), ("31-60", "31 a 60 días", 31, 60), ("60+", "Más de 60 días", 61, None)]
+
+
+def tramo_de(dias):
+    """Clave del tramo al que pertenece una deuda de `dias` días."""
+    for clave, _, desde, hasta in TRAMOS:
+        if dias >= desde and (hasta is None or dias <= hasta):
+            return clave
+    return TRAMOS[0][0]
+
+
+def a_cobrar(hoy=None):
+    """Quién debe y desde hace cuánto, para saber a quién cobrar primero.
+
+    Por cliente: deuda total, cuánto de esa deuda tiene hasta 30 días, de 31 a 60 y más de 60
+    (según la fecha de cada entrega que falta pagar) y los días de la entrega más vieja.
+    Ordenado de la deuda más vieja a la más nueva. También devuelve el total por tramo."""
+    from django.utils import timezone
+    hoy = hoy or timezone.localdate()
+    cuentas = {cid: c for cid, c in calcular_cuentas().items() if c.deuda > 0}
+    saldos = {vid: (cid, e.saldo) for cid, c in cuentas.items() for vid, e in c.ventas.items() if e.saldo > 0}
+    fechas = dict(Venta.objects.filter(pk__in=saldos).values_list("pk", "fecha"))
+    clientes = Cliente.objects.in_bulk(cuentas)
+    filas = {cid: {"cliente": clientes[cid], "deuda": c.deuda, "dias": 0, "desde": None,
+                   "tramos": {clave: CERO for clave, *_ in TRAMOS}} for cid, c in cuentas.items()}
+    totales = {clave: CERO for clave, *_ in TRAMOS}
+    for vid, (cid, saldo) in saldos.items():
+        fecha = timezone.localtime(fechas[vid]).date()
+        dias = (hoy - fecha).days
+        clave = tramo_de(dias)
+        fila = filas[cid]
+        fila["tramos"][clave] += saldo
+        totales[clave] += saldo
+        if dias >= fila["dias"]:
+            fila["dias"], fila["desde"] = dias, fecha
+    for fila in filas.values():
+        cliente = fila["cliente"]
+        fila["excedido"] = bool(cliente.limite_credito) and fila["deuda"] > cliente.limite_credito
+    lista = sorted(filas.values(), key=lambda f: (-f["dias"], -f["deuda"]))
+    return lista, totales

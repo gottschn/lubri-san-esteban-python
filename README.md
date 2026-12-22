@@ -43,7 +43,7 @@ python manage.py runserver
 ```
 
 Abrir http://127.0.0.1:8000 y entrar con `dueno` / `dueno1234` o `empleado` / `empleado1234`.
-Tests: `python manage.py test` (144 tests).
+Tests: `python manage.py test` (156 tests).
 
 ## Contenidos de Programación 1 aplicados
 
@@ -58,7 +58,7 @@ Tests: `python manage.py test` (144 tests).
 | Manejo de errores (`try/except`) | Stock insuficiente al vender, comprar o anular; link vencido del cliente; mes inválido en reportes; copias de seguridad |
 | Lectura y escritura de archivos | Exporta listados a Excel, lee el `.env`, escribe el registro y las copias de la base |
 | Estructuras de datos | Listas, diccionarios y dataclasses en `servicios/cuenta_corriente.py` |
-| Tests | `taller/tests/`: 144 tests automáticos |
+| Tests | `taller/tests/`: 156 tests automáticos |
 
 ## Cómo correrlo con PostgreSQL (Windows)
 
@@ -147,3 +147,8 @@ $ 936.084 comprado y $ 214.416 en caja.
 Además: `taller/forms/` (validaciones) y `taller/servicios/` (deudas, auditoría, WhatsApp, Excel).
 Cada capa está separada en un archivo por módulo (clientes, ventas, pagos, ...).
 Todo el detalle, con el recorrido de un pedido y la estructura completa, en [`ARQUITECTURA.md`](ARQUITECTURA.md).
+
+## Licencia
+
+Código abierto bajo la licencia MIT (ver `LICENSE`): se puede usar, copiar y modificar libremente,
+manteniendo el aviso de autor.

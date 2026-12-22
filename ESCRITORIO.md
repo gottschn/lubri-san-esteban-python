@@ -27,7 +27,8 @@ SanEsteban.exe ──> escritorio/lanzador.py
 ```
 
 - **El administrador** se crea en el primer inicio, en una ventanita del instalador (igual que
-  `createsuperuser`). Ahí también se puede tildar "Cargar los datos de la planilla Excel".
+  `createsuperuser`). El programa arranca siempre **vacío**: los datos de un negocio se cargan desde la
+  app o, si ya estaban en PostgreSQL, con `exportar_escritorio` (más abajo).
   Después, como siempre, el administrador crea al Dueño y a los empleados desde **Usuarios**.
 - **Los datos no están en la carpeta del programa**: desinstalar o actualizar nunca borra la base ni las copias.
 - **Copias de seguridad**: una por día al abrir, otra antes de cada actualización y las que haga el
@@ -35,12 +36,25 @@ SanEsteban.exe ──> escritorio/lanzador.py
 - **Sin internet**: Bootstrap y las fuentes vienen dentro del programa (`taller/static/taller/vendor/`).
 - Si algo falla al abrir, aparece un aviso y el detalle queda en `%LOCALAPPDATA%\SanEsteban\registro.log`.
 
+## Empezar de cero
+
+Desinstalar no borra los datos (a propósito). Para dejar una PC como recién instalada: cerrar San Esteban
+y en PowerShell `Rename-Item "$env:LOCALAPPDATA\SanEsteban" "SanEsteban-viejo"`. Al abrirlo pide crear
+el administrador otra vez. Cuando estés seguro, se puede borrar la carpeta `SanEsteban-viejo`.
+
 ## Copia fuera de la PC
 
 En **Copias → Copia fuera de esta PC**, el Dueño elige una carpeta de Google Drive (con "Drive para
 escritorio" instalado) o de un pendrive. Desde ese momento cada copia (la diaria, la de antes de
 actualizar y las manuales) se guarda también ahí, y se conservan las últimas 30. Si la carpeta no está
 disponible (pendrive desconectado), la copia en la PC se hace igual y la pantalla avisa.
+
+## Aviso de versión nueva
+
+Al abrirse, el programa consulta en segundo plano la última versión publicada en Releases
+(`taller/servicios/actualizacion.py`). Si hay una más nueva, el Dueño ve arriba un aviso con el botón
+**Descargar**. Sin internet no pasa nada. Solo funciona si el repositorio es público y en las versiones
+publicadas con una etiqueta (`v1.2.3`); las armadas a mano dicen "dev" y no consultan.
 
 ## Volver a una copia de seguridad
 

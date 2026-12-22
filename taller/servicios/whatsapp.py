@@ -106,3 +106,14 @@ def texto_remito(venta):
     else:
         lineas.append("Estado: Pagada. ¡Gracias!")
     return "\n".join(lineas)
+
+
+def texto_recordatorio(cliente, deuda, desde, url=""):
+    """Mensaje corto y amable para recordarle a un cliente lo que debe."""
+    lineas = [f"Hola {cliente.nombre}! ¿Cómo andás? Te escribo de San Esteban para recordarte que tenés "
+              f"un saldo pendiente de {pesos(deuda)}"
+              + (f", con entregas desde el {desde:%d/%m/%Y}." if desde else ".")]
+    if url:
+        lineas += ["", f"Acá podés ver el detalle: {url}"]
+    lineas += ["", "Cuando puedas, avisame cómo querés pagarlo. ¡Gracias!"]
+    return "\n".join(lineas)

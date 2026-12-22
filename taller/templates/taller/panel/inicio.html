@@ -40,7 +40,8 @@
   <div class="col-lg-7">
     <div class="card table-responsive h-100">
       <div class="p-3"><h2 class="h5 m-0">Clientes con deuda</h2>
-        <div class="text-muted small">Entregas sin cubrir (o cubiertas en parte), de mayor a menor.</div></div>
+        <div class="text-muted small">Entregas sin cubrir (o cubiertas en parte), de mayor a menor.
+          <a href="{% url 'a_cobrar' %}">Ver a quién cobrar primero</a></div></div>
       <table class="table align-middle">
         <thead><tr><th>Cliente</th><th>Teléfono</th><th>Debe desde</th><th class="text-end">Entregas</th><th class="text-end">Deuda</th></tr></thead>
         <tbody>
