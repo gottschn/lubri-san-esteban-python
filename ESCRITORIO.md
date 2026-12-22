@@ -72,6 +72,17 @@ Si el archivo de destino ya existe hace falta `--reemplazar` (y el anterior qued
 tests con SQLite → `SanEsteban.exe` → prueba del .exe → instalador. Se baja en
 **Actions → la corrida → Artifacts → SanEsteban-Instalador**.
 
+**Publicar una versión** (link fijo, sin vencimiento): crear una etiqueta y subirla.
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+GitHub Actions arma el instalador y lo publica en **Releases → San Esteban v1.0.0**. Para la próxima
+versión, `v1.0.1`, `v1.1.0`, etc. Si el repositorio es privado, para descargarlo hay que entrar con una
+cuenta de GitHub que tenga acceso.
+
 **En tu PC** (Windows, Python 3.12):
 
 ```bash

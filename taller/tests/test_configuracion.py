@@ -38,7 +38,8 @@ class MotorDeBaseTests(TestCase):
         import os
         import subprocess
         import sys
-        entorno = {**os.environ, "DB_MOTOR": "postgres", "DB_NAME": "", "DB_PASSWORD": ""}
+        # DB_USER se fija para que el mensaje sea el mismo con o sin .env (en GitHub Actions no hay).
+        entorno = {**os.environ, "DB_MOTOR": "postgres", "DB_NAME": "", "DB_PASSWORD": "", "DB_USER": "app"}
         r = subprocess.run([sys.executable, "manage.py", "check"], env=entorno, capture_output=True, text=True,
                            cwd=RAIZ)
         self.assertNotEqual(r.returncode, 0)
