@@ -83,6 +83,13 @@ jobs:
         run: pip install -r requirements-escritorio.txt
       - name: Correr los tests con SQLite (la base del programa de escritorio)
         run: python manage.py test
+      - name: Anotar el número de versión (solo con una etiqueta v1.2.3)
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          python -c "import sys; open('escritorio/version.py', 'w', encoding='utf-8').write('VERSION = ' + repr(sys.argv[1]) + chr(10))" $v
+          Get-Content escritorio/version.py
       - name: Armar SanEsteban.exe
         run: pyinstaller escritorio/sanesteban.spec --noconfirm
       - name: Probar el .exe (primer inicio, datos del Excel, pantallas y estilos)

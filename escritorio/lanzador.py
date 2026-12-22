@@ -167,7 +167,7 @@ def preparar_base(admin_desde_entorno=False):
         # Igual que `createsuperuser`: el único lugar donde nace un administrador es la instalación.
         User.objects.create_superuser(usuario, password=clave)
         log.info("Administrador %s creado en el primer inicio", usuario)
-        if cargar_excel:
+        if cargar_excel:  # solo en la prueba automática (SANESTEBAN_CARGAR_EXCEL=1), nunca al instalar
             call_command("cargar_demo", "--sin-usuarios", verbosity=0)
     else:
         try:
@@ -216,8 +216,7 @@ def pedir_admin_por_consola():
         if clave == getpass.getpass("Repetir contraseña: "):
             break
         print("Las contraseñas no coinciden.")
-    cargar = input("¿Cargar los datos de la planilla Excel? (s/n): ").strip().lower().startswith("s")
-    return usuario, clave, cargar
+    return usuario, clave, False
 
 
 # ---------------------------------------------------------------- ventana

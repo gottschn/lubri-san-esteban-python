@@ -160,6 +160,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"  # `collectstatic` junta acá los archivo
 
 # Carpeta de backups (la arma el lanzador de escritorio).
 BACKUPS_DIR = os.environ.get("SANESTEBAN_BACKUPS", "")
+# Repositorio donde se publican las versiones (para avisar si hay una nueva).
+REPO_GITHUB = os.environ.get("SANESTEBAN_REPO", "gottschn/lubri-san-esteban-python")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Login

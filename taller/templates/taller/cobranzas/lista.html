@@ -1,0 +1,60 @@
+{% extends "taller/base.html" %}
+{% comment %}
+A quién cobrar: deudores de la deuda más vieja a la más nueva. Los tramos dicen cuánta de la deuda
+tiene hasta 30 días, de 31 a 60 y más de 60. "Recordar" abre WhatsApp con el mensaje armado y
+queda anotado, para no recordarle dos veces el mismo día.
+{% endcomment %}
+{% block title %}A cobrar · San Esteban{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">A cobrar</h1>
+    <div class="text-muted small">Primero los que deben hace más tiempo.</div>
+  </div>
+  <div class="text-end">
+    <div class="small text-muted">Deuda total</div>
+    <div class="h4 mb-0" style="color:#a8261b">$ {{ total|floatformat:"2g" }}</div>
+  </div>
+</div>
+
+<div class="row g-2 mb-3">
+  {% for clave, titulo, monto in totales %}
+  <div class="col-4">
+    <a href="{% if tramo == clave %}{% url 'a_cobrar' %}{% else %}?tramo={{ clave }}{% endif %}"
+       class="card p-2 h-100 text-decoration-none {% if tramo == clave %}border-dark{% endif %}">
+      <div class="small text-muted">{{ titulo }}</div>
+      <div class="fw-semibold {% if clave == '60+' and monto %}text-danger{% endif %}">$ {{ monto|floatformat:"2g" }}</div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+{% if tramo %}<p class="small">Mostrando solo quienes tienen deuda de este tramo. <a href="{% url 'a_cobrar' %}">Ver todos</a></p>{% endif %}
+
+<div class="card table-responsive">
+  <table class="table align-middle mb-0">
+    <thead><tr>
+      <th>Cliente</th><th class="text-end">Días</th>
+      <th class="text-end d-none d-md-table-cell">Hasta 30</th><th class="text-end d-none d-md-table-cell">31 a 60</th>
+      <th class="text-end d-none d-md-table-cell">Más de 60</th><th class="text-end">Deuda</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for f in filas %}
+      <tr>
+        <td><a href="{% url 'cliente_detalle' f.cliente.pk %}" class="fw-semibold text-decoration-none">{{ f.cliente.nombre }}</a>
+          <div class="small text-muted">Desde el {{ f.desde|date:"d/m/Y" }}{% if f.recordado %} · recordado el {{ f.recordado|date:"d/m" }}{% endif %}</div>
+          {% if f.excedido %}<div class="small text-danger">Pasó su límite de $ {{ f.cliente.limite_credito|floatformat:"2g" }}</div>{% endif %}</td>
+        <td class="text-end {% if f.dias > 60 %}text-danger fw-semibold{% endif %}">{{ f.dias }}</td>
+        {% for monto in f.por_tramo %}
+        <td class="text-end d-none d-md-table-cell text-nowrap">{% if monto %}$ {{ monto|floatformat:"2g" }}{% else %}-{% endif %}</td>
+        {% endfor %}
+        <td class="text-end fw-semibold text-nowrap" style="color:#a8261b">$ {{ f.deuda|floatformat:"2g" }}</td>
+        <td class="text-end">{% if puede_recordar %}<a class="btn btn-sm btn-success text-nowrap" target="_blank" rel="noopener"
+              href="{% url 'recordar' f.cliente.pk %}">{% include "taller/parciales/icono_whatsapp.html" %} Recordar</a>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="text-center text-muted py-4">Nadie debe nada.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

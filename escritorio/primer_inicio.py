@@ -11,7 +11,8 @@ AZUL = "#0f2a44"
 
 
 def pedir_admin():
-    """Devuelve (usuario, clave, cargar_excel) o None si se cierra la ventana."""
+    """Devuelve (usuario, clave, False) o None si se cierra la ventana. El programa arranca
+    siempre vacío: los datos de un negocio se cargan desde la app o con exportar_escritorio."""
     from django.contrib.auth.password_validation import validate_password
     from django.core.exceptions import ValidationError
 
@@ -30,14 +31,11 @@ def pedir_admin():
     ).grid(columnspan=2, sticky="w", pady=(6, 16))
 
     usuario, clave, clave2 = tk.StringVar(), tk.StringVar(), tk.StringVar()
-    cargar = tk.BooleanVar(value=False)
     for fila, (texto, variable, oculto) in enumerate(
             [("Usuario", usuario, False), ("Contraseña", clave, True), ("Repetir contraseña", clave2, True)], start=2):
         ttk.Label(marco, text=texto).grid(row=fila, column=0, sticky="w", pady=4)
         ttk.Entry(marco, textvariable=variable, width=28, show="•" if oculto else "").grid(
             row=fila, column=1, sticky="ew", pady=4)
-    ttk.Checkbutton(marco, variable=cargar, text="Cargar los datos de la planilla Excel (clientes, ventas, compras)"
-                    ).grid(row=5, columnspan=2, sticky="w", pady=(10, 0))
     error = ttk.Label(marco, foreground="#b42318", wraplength=380, justify="left")
     error.grid(row=6, columnspan=2, sticky="w", pady=(10, 0))
 
@@ -55,7 +53,7 @@ def pedir_admin():
         except ValidationError as e:
             error.config(text=" ".join(e.messages))
             return
-        resultado["datos"] = (nombre, clave.get(), cargar.get())
+        resultado["datos"] = (nombre, clave.get(), False)
         raiz.destroy()
 
     ttk.Button(marco, text="Crear y abrir", command=aceptar).grid(row=7, columnspan=2, sticky="e", pady=(16, 0))

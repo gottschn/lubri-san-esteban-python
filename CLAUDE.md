@@ -20,7 +20,7 @@ límite de crédito, auditoría, login y roles.
 ## Comandos
 
 ```bash
-python manage.py test             # 144 tests; tienen que pasar antes de subir
+python manage.py test             # 156 tests; tienen que pasar antes de subir
 DB_MOTOR=sqlite python manage.py test   # los mismos, con la base del programa de escritorio
 python manage.py makemigrations   # después de cambiar algo en taller/models/
 ruff check .                      # estilo e imports (pip install ruff)
@@ -43,7 +43,8 @@ Arquitectura MVC separada por capa y por módulo (detalle en `ARQUITECTURA.md`):
 - `taller/urls/<módulo>.py`: rutas, juntadas en `taller/urls/__init__.py`
 - `taller/forms/<módulo>.py`: validaciones; comunes en `taller/forms/base.py`
 - `taller/servicios/`: cuenta_corriente (deudas FIFO), auditoria, seguridad, whatsapp, excel, resumen, formato,
-  copias (backups SQLite), contexto (datos para todos los templates)
+  copias (backups SQLite), contexto (datos para todos los templates),
+  actualizacion (aviso de versión nueva)
 - `taller/templates/taller/<módulo>/`: pantallas; `comunes/` y `parciales/` para lo compartido
 - `taller/templates/pwa/`: manifest y service worker (no cachear pantallas con datos)
 - `taller/tests/test_<tema>.py`: tests; datos comunes en `taller/tests/base.py`
